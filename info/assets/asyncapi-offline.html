@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"{{if .Hatch}} data-hatch{{end}}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,117 +7,88 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>AsyncAPI | Event reference</title>
+  {{template "explorerStyle"}}
   <style>
-    :root {
-      --bg: #f7f7f4; --surface: #fff; --ink: #1e211f; --muted: #61665f; --line: #dedfd9;
-      --accent: #aa380b; --wash: #fff0e7; --green: #116841; --mint: #e4f6ed;
-      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: var(--ink); background: var(--bg);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #151715; --surface: #202220; --ink: #f3f2ef; --muted: #aeafa9; --line: #40443f;
-        --accent: #ff9766; --wash: #492f22; --green: #77dcaa; --mint: #19382c;
-      }
-    }
-    * { box-sizing: border-box }
-    [hidden] { display: none !important }
-    body, h1, h2, h3, p, pre { margin: 0 }
-    body { overflow-wrap: anywhere }
-    header, section { background: var(--surface); border-bottom: 1px solid var(--line) }
-    .wrap { max-width: 1220px; margin: auto; padding-inline: 4% }
-    header .wrap, .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
-    header .wrap { padding-block: 18px; flex-wrap: nowrap }
-    h1 { font-size: 19px; line-height: 1.2; letter-spacing: -.03em }
-    header svg { flex: none; color: #eb601e }
-    a { color: inherit; text-underline-offset: 3px; white-space: nowrap; font-size: 13px }
-    .links { display: flex; margin-left: auto; gap: 16px }
-    #status { padding-block: 30px }
-    main { display: grid; grid-template-columns: 262px minmax(0, 1fr); gap: clamp(24px, 5vw, 65px); padding-block: 42px }
-    aside { position: sticky; top: 24px; align-self: start }
-    h2 { font-size: clamp(24px, 3.3vw, 36px); letter-spacing: -.04em; line-height: 1.25; margin: 4px 0 12px }
-    h3 { font-size: 18px; letter-spacing: -.02em }
-    .label, label { font-size: 12px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--muted) }
-    input, button { border-radius: 8px; color: inherit; font: inherit; text-align: left; padding: 10px 12px; width: 100% }
-    input { background: var(--surface); border: 1px solid var(--line); margin-block: 10px 12px }
-    button { font: 14px/1.5 var(--mono); background: transparent; border: 1px solid transparent }
-    button, summary { cursor: pointer }
-    button:hover { border-color: var(--line) }
-    button[aria-current] { background: var(--wash); color: var(--accent) }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
-    nav { max-height: calc(100vh - 135px); overflow-y: auto }
-    .chip, code { font: 13px/1.45 var(--mono) }
-    .chip { font-weight: 600; padding: 3px 8px; border-radius: 6px; background: var(--bg); color: var(--muted) }
+    #status { margin-top: 40px }
+    #address { font: 600 clamp(18px,2.2vw,26px)/1.35 var(--mono); letter-spacing: -.04em; margin-block: 4px }
+    #description, #operations p, section p { color: var(--muted); margin-top: 6px }
+    #channels button { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center }
+    .direction { color: var(--accent); font: 600 14px/1 var(--mono); min-width: 20px; text-align: center }
     .send { color: var(--accent); background: var(--wash) }
     .receive { color: var(--green); background: var(--mint) }
-    #operations .row { margin-top: 12px }
-    #operations p { flex-basis: 100%; color: var(--muted) }
+    #operations { margin-block: 16px }
+    #operations .row { margin-top: 10px }
+    #operations p { flex-basis: 100%; margin-top: 0 }
     #messages { margin-top: 26px }
-    #messages a, #journey a { white-space: normal; overflow-wrap: anywhere }
-    #journey:empty { display: none }
-    #journey { margin: 20px 0; gap: 8px; align-items: baseline }
-    #journey > * { min-width: 0 }
+    #messages a, #journey a, #operations a { color: var(--accent); font: 13px/1.5 var(--mono) }
+    #journey:empty, #local:empty { display: none }
+    #journey { margin-top: 24px }
+    #journey .head { margin-bottom: 12px }
+    .hop { display: grid; grid-template-columns: 128px minmax(0,1fr); align-items: baseline; position: relative; padding-block: 6px }
+    .hop .row { gap: 7px }
+    .hop .distance { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px }
+    .hop .distance::before {
+      content: ""; width: 7px; height: 7px; z-index: 1; background: var(--surface);
+      border: 2px solid var(--line); border-radius: 50%; box-shadow: 0 0 0 3px var(--surface);
+    }
+    .hop.current .distance::before { border-color: var(--accent); background: var(--accent) }
+    .hop + .hop::before { content: ""; position: absolute; left: 5px; height: 100%; bottom: calc(100% - 22px); border-left: 1px solid var(--line) }
     #journey a, #journey code {
-      display: inline-block; font: 13px/1.5 var(--mono);
-      background: var(--surface); padding: 5px 10px;
+      display: inline-block; font: 13px/1.5 var(--mono); background: var(--bg); padding: 5px 10px;
       border: 1px solid var(--line); border-radius: 7px; text-decoration: none;
     }
     #journey a:hover { border-color: var(--accent) }
     #journey code { color: var(--accent); background: var(--wash); border-color: transparent; font-weight: 600 }
-    #journey .step { color: var(--muted); font-size: 15px }
-    #local:empty { display: none }
-    #local { padding-top: 18px; font-size: 13px }
-    #local code { min-width: 0; flex: 1 1 200px; color: var(--green) }
-    #local button {
-      font: inherit; font-weight: 550; width: auto; padding: 6px 12px;
-      border: 1px solid var(--line); background: var(--surface)
-    }
-    #local button:hover { border-color: var(--accent) }
-    section { border: 1px solid var(--line); border-radius: 12px; padding: clamp(15px, 3vw, 24px); margin-block: 14px }
-    section p { color: var(--muted); margin-top: 6px }
+    #local { padding-top: 12px }
+    #local code { flex: 1 1 200px; color: var(--green) }
+    #local button { font-size: 13px; padding: 6px 12px }
+    section { margin-block: 14px }
     .field, details { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px }
     .field small { color: var(--accent) }
     .field span { margin-left: auto }
-    summary { font-size: 14px; font-weight: 550 }
-    pre { background: var(--bg); font: 13px/1.55 var(--mono); margin-top: 12px; padding: 15px; border-radius: 8px; overflow: auto }
-    @media (max-width: 730px) {
-      .links { flex-direction: column; align-items: flex-end; gap: 4px }
-      main { grid-template-columns: minmax(0, 1fr); padding-block: 24px }
-      aside { position: static }
-      nav { max-height: 160px }
-      input { font-size: 16px }
+    .nested { margin-left: 6px; padding-left: 14px; border-left: 2px solid var(--line) }
+    .nested .field { border: 0; padding-top: 0 }
+    @media (max-width: 550px) {
+      .hop { grid-template-columns: minmax(0,1fr); gap: 6px }
+      .hop .row { padding-left: 23px }
+      .hop + .hop::before { bottom: calc(100% - 16px) }
+      #channels { max-height: 148px }
     }
   </style>
 </head>
 <body data-base="{{ .BaseURL }}">
   <header>
-    <div class="wrap">
-      <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor"
-           stroke-linecap="round" stroke-width="3">
-        <path d="M3 16v4m6-10v16m6-22v28m6-21v14m6-17v20m6-13v6"/>
-      </svg>
-      <div><p class="label" id="version">AsyncAPI</p><h1 id="title">Event reference</h1></div>
+    <nav class="wrap" aria-label="Documentation">
+      {{template "brand" .}}
+      <span class="project" id="title">Event reference</span>
       <div class="links">
         {{if .HasOpenAPI}}<a id="http-link" href="./openapi.html">HTTP API</a>{{end}}
-        <a id="open-spec" href="./asyncapi.json">View JSON</a>
+        <a id="open-spec" href="./asyncapi.json">AsyncAPI JSON ↗</a>
       </div>
-    </div>
+    </nav>
   </header>
   <noscript><p class="wrap">Enable JavaScript to explore channels or use the JSON document above.</p></noscript>
   <p class="wrap" id="status" role="status">Loading channels…</p>
   <main class="wrap" hidden>
     <aside>
-      <label id="count" for="filter">Channels</label>
-      <input type="search" id="filter" autocomplete="off" placeholder="Find channel or message">
-      <nav id="channels" aria-label="Channels"></nav>
+      <div class="head"><h1>Event explorer</h1><span id="count" role="status"></span></div>
+      <div class="search" role="search">
+        {{template "searchBox" "channels, messages and handlers"}}
+        <select id="kind" aria-label="Operation">
+          <option value="">All actions</option>
+        </select>
+      </div>
+      <nav class="results" id="channels" aria-label="Channels"></nav>
     </aside>
-    <article aria-live="polite">
-      <p class="label" id="channel"></p>
-      <h2 id="address"></h2>
+    <article aria-labelledby="address">
+      <div class="head">
+        <p class="eyebrow" id="channel"></p>
+        <span class="meta" id="version"></span>
+      </div>
+      <h2 id="address" tabindex="-1"></h2>
       <p id="description"></p>
-      <div class="row" id="journey" aria-label="Related channels"></div>
       <div id="operations"></div>
+      <section class="panel" id="journey" aria-label="Connected channels"></section>
       <div class="row" id="local"></div>
       <div id="messages"></div>
     </article>
@@ -125,7 +96,9 @@
   <script>
     "use strict";
     const $ = id => document.getElementById(id);
-    const channels = [];
+    {{template "explorerScript"}}
+    const channels = [], byID = new Map(), byAddress = new Map();
+    const operationsByChannel = new Map(), messageUsers = new Map(), handlerInputs = new Map();
     let spec;
     function append(parent, tag, text, style) {
       const node = document.createElement(tag);
@@ -162,12 +135,12 @@
         messages.set(message, message.name || message.title || fallback || message.$ref || "Message");
       };
       for (const [name, item] of Object.entries(channel.messages ?? {})) addMessage(item, name);
-      for (const [name, item] of Object.entries(spec.operations ?? {})) {
-        const op = resolve(item);
-        if (resolve(op?.channel) !== channel) continue;
+      for (const [name, op] of operationsByChannel.get(channel) || []) {
+        const targets = op["x-hatch-forwards"];
+        const forwards = Array.isArray(targets) && targets.length ? targets : [op["x-hatch-forward"]];
         operations.push({name, action: op.action, summary: op.summary || op.description,
           handler: op["x-hatch-handler"], proto: op["x-hatch-proto-type"],
-          forward: op["x-hatch-forward"], kind: op["x-hatch-kind"]});
+          forwards, kind: op["x-hatch-kind"]});
         for (const message of op.messages ?? []) addMessage(message);
       }
       // AsyncAPI 2 keeps its operations and messages directly on the channel.
@@ -179,20 +152,94 @@
         for (const message of data?.oneOf ?? [data]) addMessage(message);
       }
       const address = channel.address ?? id;
-      const keywords = [id, address, ...messages.values(), ...operations.flatMap(op =>
-        [op.name, op.handler, op.proto, op.summary])].join(" ").toLowerCase();
-      return {id, address, description: channel.description || channel.summary, messages, operations, keywords};
+      const keywords = [id, address, channel.description, channel.summary, ...messages.values(),
+        ...[...messages.keys()].flatMap(message => [message.summary, message.description,
+          message["x-hatch-operation-id"], message["x-hatch-operation-ids"], message["x-hatch-proto-type"]]),
+        ...operations.flatMap(op => [op.name, op.action, op.handler, op.proto, op.summary])].join(" ").toLowerCase();
+      return {id, address, description: channel.description || channel.summary, messages, operations, keywords,
+        inputs: new Set(), outputs: new Set()};
+    }
+    // Resolve each AsyncAPI 3 operation once, including local component refs.
+    // A channel's ID can differ from its address or include a literal slash.
+    function indexChannels() {
+      for (const [name, item] of Object.entries(spec.operations ?? {})) {
+        const op = resolve(item), channel = resolve(op?.channel);
+        if (!channel) continue;
+        if (!operationsByChannel.has(channel)) operationsByChannel.set(channel, []);
+        operationsByChannel.get(channel).push([name, op]);
+      }
+      for (const [id, item] of Object.entries(spec.channels ?? {})) {
+        const data = resolve(item);
+        if (!data || typeof data !== "object") continue;
+        const channel = readChannel(id, data);
+        channels.push(channel);
+        byID.set(id, channel);
+        // Ambiguous addresses must never choose a target arbitrarily.
+        byAddress.set(channel.address, byAddress.has(channel.address) ? null : channel);
+        for (const message of channel.messages.keys()) {
+          if (!messageUsers.has(message)) messageUsers.set(message, []);
+          messageUsers.get(message).push(channel);
+        }
+      }
+      for (const channel of channels) {
+        for (const op of channel.operations) {
+          if (op.action !== "receive") continue;
+          if (typeof op.handler === "string" && op.handler) {
+            if (!handlerInputs.has(op.handler)) handlerInputs.set(op.handler, new Set());
+            handlerInputs.get(op.handler).add(channel);
+          }
+          // A Set retains the declared fan-out order and merges repeated edges.
+          for (const address of op.forwards) {
+            if (typeof address !== "string") continue;
+            const target = byAddress.get(address);
+            if (!target) continue;
+            channel.outputs.add(target);
+            target.inputs.add(channel);
+          }
+        }
+      }
     }
 
     function addJSON(parent, label, value, open = false) {
       const details = append(parent, "details");
       details.open = open;
       append(details, "summary", label);
-      append(details, "pre", JSON.stringify(value, null, 2));
+      paintJSON(append(details, "pre"), JSON.stringify(value, null, 2));
     }
 
-    function addMessage(message, name) {
-      const card = append($("messages"), "section");
+    function channelLink(parent, item) {
+      const link = append(parent, "a", item.address);
+      link.href = "#" + encodeURIComponent(item.id);
+      link.onclick = () => {
+        if (item.button.hidden) {
+          $("filter").value = $("kind").value = "";
+          filter();
+        }
+      };
+    }
+
+    // Render a bounded preview even for recursive schemas. The raw payload
+    // remains available beneath it, including any unresolved references.
+    function fields(parent, schema, seen = new Set(), budget = {left: 80}) {
+      if (!schema || seen.has(schema) || seen.size >= 4) return;
+      seen.add(schema);
+      for (const [key, value] of Object.entries(schema.properties || {})) {
+        if (budget.left-- <= 0) break;
+        const field = resolve(value);
+        const row = append(parent, "div", null, "field row");
+        append(row, "code", key);
+        if (Array.isArray(schema.required) && schema.required.includes(key)) append(row, "small", "required");
+        append(row, "span", field?.format || field?.type || field?.$ref || "any", "chip");
+        if (field?.description) append(parent, "p", field.description);
+        const nested = field?.items ? resolve(field.items) : field;
+        if (nested?.properties && !seen.has(nested) && budget.left > 0 && seen.size < 4)
+          fields(append(parent, "div", null, "nested"), nested, seen, budget);
+      }
+      seen.delete(schema);
+    }
+
+    function addMessage(message, name, channel) {
+      const card = append($("messages"), "section", null, "panel");
       const heading = append(card, "div", null, "row");
       append(heading, "h3", name);
       const type = message.contentType || spec.defaultContentType;
@@ -209,41 +256,65 @@
       if (message.summary || message.description) append(card, "p", message.summary || message.description);
       const payload = resolve(message.payload);
       const schema = resolve(payload?.schema ?? payload);
-      const properties = Object.entries(schema?.properties ?? {});
-      for (const [key, value] of properties) {
-        const field = resolve(value);
-        const row = append(card, "div", null, "field row");
-        append(row, "code", key);
-        if (Array.isArray(schema.required) && schema.required.includes(key)) append(row, "small", "required");
-        append(row, "span", field?.format || field?.type || field?.$ref || "any", "chip");
-        if (field?.description) append(card, "p", field.description);
+      const peers = messageUsers.get(message).filter(other => other !== channel);
+      if (peers.length) {
+        const links = append(card, "p", null, "row");
+        append(links, "span", "Also used by", "note");
+        for (const item of peers.slice(0, 8)) channelLink(links, item);
+        if (peers.length > 8) append(links, "span", "+" + (peers.length - 8), "meta");
       }
+      fields(card, schema);
       if (message.headers) addJSON(card, "Headers", resolve(message.headers));
-      if (payload != null) addJSON(card, "Payload schema", payload, !properties.length);
+      if (payload != null) addJSON(card, "Payload schema", payload, !Object.keys(schema?.properties ?? {}).length);
       else if (message.$ref) addJSON(card, "Message reference", message, true);
       if (message.examples?.length) addJSON(card, "Examples", message.examples);
     }
 
-    function related(channel) {
-      const row = $("journey"), local = $("local");
-      row.replaceChildren();
-      local.replaceChildren();
-      const downstream = channel.operations.find(op => op.action === "receive");
-      const next = channels.find(item => item.address === downstream?.forward);
-      const previous = channels.filter(item => item.operations.some(op => op.forward === channel.address));
-      const link = item => {
-        const a = append(row, "a", item.address);
-        a.href = "#" + encodeURIComponent(item.id);
-      };
-      if (previous.length || next) {
-        for (const item of previous) link(item);
-        if (previous.length) append(row, "span", "→", "step");
-        append(row, "code", channel.address);
-        if (next) {
-          append(row, "span", "→", "step");
-          link(next);
+    // Breadth-first traversal groups branching workflows by distance.
+    // Bound the diagram independently of contract size and stop on cycles.
+    function neighbors(origin, direction) {
+      const seen = new Set([origin]), levels = [];
+      let current = [origin], loop = false, more = false;
+      while (current.length) {
+        const next = [];
+        for (const channel of current) {
+          for (const item of channel[direction]) {
+            if (item === origin) loop = true;
+            if (seen.has(item)) continue;
+            if (levels.length === 5 || seen.size > 24) { more = true; break; }
+            seen.add(item);
+            next.push(item);
+          }
         }
+        if (next.length) levels.push(next);
+        current = next;
       }
+      return {levels, loop, more};
+    }
+    function related(channel) {
+      const box = $("journey"), local = $("local");
+      box.replaceChildren();
+      local.replaceChildren();
+      if (channel.inputs.size || channel.outputs.size) {
+        const before = neighbors(channel, "inputs"), after = neighbors(channel, "outputs");
+        const head = append(box, "div", null, "head");
+        append(head, "h3", "Connected channels");
+        if (before.loop || after.loop) append(head, "span", "Returns to this channel", "chip");
+        const level = (text, entries) => {
+          const hop = append(box, "div", null, entries[0] === channel ? "hop current" : "hop");
+          append(hop, "span", text, "distance");
+          const line = append(hop, "div", null, "row");
+          for (const item of entries) {
+            if (item === channel) append(line, "code", channel.address);
+            else channelLink(line, item);
+          }
+        };
+        for (let i = before.levels.length - 1; i >= 0; i--) level(i ? (i + 1) + " hops before" : "From", before.levels[i]);
+        level("Selected", [channel]);
+        after.levels.forEach((items, i) => level(i ? (i + 1) + " hops after" : "Forwards to", items));
+        if (before.more || after.more) append(box, "p", "Open a connected channel to explore further.", "note");
+      }
+      const downstream = channel.operations.find(op => op.action === "receive");
       // Only offer a local command for known consumers with one compatible
       // payload. The channel name must be a single, non-option shell word.
       if (!downstream?.handler || !spec["x-hatch-transport"] || channel.messages.size !== 1 ||
@@ -278,27 +349,45 @@
         const style = ["send", "publish"].includes(op.action) ? "send" : "receive";
         append(row, "span", String(op.action ?? "operation").toUpperCase(), "chip " + style);
         if (op.name) append(row, "code", op.name);
+        if (op.handler && op.handler !== op.name) append(row, "code", op.handler, "chip");
         if (op.proto) append(row, "code", op.proto, "chip");
         if (op.summary) append(row, "p", op.summary);
+        const inputs = handlerInputs.get(op.handler);
+        if (op.action === "receive" && inputs?.size > 1) {
+          const many = inputs.size > 5;
+          const holder = many ? append(row, "details") : row;
+          if (many) append(holder, "summary", (inputs.size - 1) + " other inputs to " + op.handler);
+          const links = append(holder, "p", null, "row");
+          if (!many) append(links, "span", "Other inputs to " + op.handler, "note");
+          for (const item of inputs) if (item !== channel) channelLink(links, item);
+        }
       }
-      append($("messages"), "p", "Messages · " + channel.messages.size, "label");
-      for (const [message, name] of channel.messages) addMessage(message, name);
+      append($("messages"), "p", "Messages · " + channel.messages.size, "eyebrow");
+      for (const [message, name] of channel.messages) addMessage(message, name, channel);
       if (!channel.messages.size) append($("messages"), "p", "No messages declared for this channel.");
       for (const item of channels) {
         if (item === channel) item.button.setAttribute("aria-current", "true");
         else item.button.removeAttribute("aria-current");
       }
+      resultTabStop($("channels"));
     }
 
+    function fromHash() {
+      let key;
+      try { key = decodeURIComponent(location.hash.slice(1)); } catch { return; }
+      return byID.get(key) || byAddress.get(key);
+    }
     function filter() {
-      const search = $("filter").value.trim().toLowerCase();
+      const matches = searchTerms(), kind = $("kind").value;
       const visible = channels.filter(channel => {
-        channel.button.hidden = !channel.keywords.includes(search);
+        channel.button.hidden = !matches(channel.keywords) ||
+          (!!kind && !channel.operations.some(op => op.action === kind));
         return !channel.button.hidden;
       });
-      $("count").textContent = "Channels · " + visible.length;
+      $("count").textContent = visible.length + " / " + channels.length;
       $("empty").hidden = visible.length > 0;
-      show(visible.find(channel => "#" + encodeURIComponent(channel.id) === location.hash) || visible[0]);
+      const selected = fromHash();
+      show(selected && !selected.button.hidden ? selected : visible[0]);
     }
 
     async function load() {
@@ -314,30 +403,42 @@
       $("version").textContent = "AsyncAPI " + spec.asyncapi + (spec.info?.version ? " · v" + spec.info.version : "");
       if (spec["x-hatch-transport"]) $("version").textContent += " · " + spec["x-hatch-transport"];
       document.title = $("title").textContent = spec.info?.title || "Event reference";
-      for (const [id, item] of Object.entries(spec.channels ?? {})) {
-        const channel = readChannel(id, resolve(item));
-        channel.button = append($("channels"), "button", channel.address);
-        channel.button.onclick = () => {
-          location.hash = encodeURIComponent(id);
+      indexChannels();
+      const actions = new Set();
+      for (const channel of channels) {
+        const button = channel.button = append($("channels"), "button");
+        button.tabIndex = -1;
+        button.setAttribute("aria-label", channel.address);
+        const sends = channel.operations.some(op => ["send","publish"].includes(op.action));
+        const receives = channel.operations.some(op => ["receive","subscribe"].includes(op.action));
+        const symbol = sends && receives ? "⇄" : sends ? "→" : receives ? "←" : "·";
+        append(button, "span", symbol, "direction").setAttribute("aria-hidden", "true");
+        append(button, "code", channel.address);
+        for (const op of channel.operations) if (op.action) actions.add(op.action);
+        button.onclick = () => {
+          location.hash = encodeURIComponent(channel.id);
           show(channel);
+          focusDetail($("address"));
         };
-        channels.push(channel);
       }
+      for (const action of actions) $("kind").add(new Option(action, action));
       if (!channels.length) {
         $("status").textContent = "This document has no channels.";
         return;
       }
       append($("channels"), "p", "No matching channels.").id = "empty";
       $("filter").value = "";
-      $("filter").oninput = filter;
+      enableSearch($("channels"), filter);
       window.onhashchange = () => {
-        const selected = channels.find(channel => "#" + encodeURIComponent(channel.id) === location.hash);
-        if (selected?.button.hidden) $("filter").value = "";
+        const selected = fromHash();
+        if (selected?.button.hidden) $("filter").value = $("kind").value = "";
         filter();
+        if (selected) focusDetail($("address"));
       };
       filter();
       $("status").hidden = true;
       document.querySelector("main").hidden = false;
+      fromHash()?.button.scrollIntoView({block: "nearest"});
     }
 
     load().catch(() => {

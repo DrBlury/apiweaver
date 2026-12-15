@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { userInfo } from "node:os";
 import { test } from "node:test";
 import { chromium, firefox, webkit } from "playwright";
+import { catalog } from "./catalog.js";
 
 const origin = process.env.QUOTES_URL;
 assert.match(origin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -86,6 +87,11 @@ async function receipts(page, delayed) {
     await page.locator("#send").click();
     await delivery.filter({ hasText: "Could not match" }).waitFor();
     pending = true;
+    await page.locator("#send").click();
+    await page.locator("#status").filter({ hasText: "Waiting for receipt" }).waitFor();
+    await page.locator("#cancel").click();
+    await page.locator("#feedback").filter({ hasText: "Stopped waiting" }).waitFor();
+    assert.equal(await page.locator("#send").isEnabled(), true);
     await page.locator("#send").click();
     await page.locator("#status").filter({ hasText: "Waiting for receipt" }).waitFor();
     await page.locator("#params input").fill("second");
@@ -173,6 +179,13 @@ async function operationReceipts(page, slow) {
   });
   await page.locator("#copy").click();
   await page.waitForFunction(() => window.copiedCommand);
+  const template = await page.evaluate(() => window.copiedCommand);
+  assert.ok(template.includes("$HATCH_API_TOKEN") && !template.includes("demo-token"));
+  assert.ok(!template.includes(first) && !template.includes("reserve"), "default export included command data");
+  await page.locator("#include-values").check();
+  await page.locator("#copy").click();
+  await page.waitForFunction(key => window.copiedCommand.includes(key), first);
+  assert.equal(await page.locator("#include-values").isChecked(), false);
   const curl = await page.evaluate(() => window.copiedCommand);
   assert.ok(curl.includes("Idempotency-Key: " + first), "curl must retry the same command");
   assert.ok(curl.includes("$HATCH_API_TOKEN") && !curl.includes("demo-token"), "curl exposed bearer token");
@@ -276,6 +289,7 @@ for (const name of (process.env.APIWEAVER_TEST_BROWSER || "chromium").split(",")
         await quote(page);
         await receipts(page, width > 800);
         await operationReceipts(page, width > 800);
+        await catalog(context, origin);
       });
     }
   });

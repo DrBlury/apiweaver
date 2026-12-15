@@ -56,7 +56,7 @@ func TestOfflineExplorerLinksAndMarkup(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="`+id+`"`) {
 			t.Errorf("missing cross-link %s in %s", id, path)
 		}
-		extensions := []string{"x-hatch-forward", "x-hatch-operation-ids", "hatch try "}
+		extensions := []string{"x-hatch-forward", "x-hatch-forwards", "x-hatch-operation-ids", "hatch try "}
 		if path == "/info/openapi.html" {
 			extensions = []string{"x-hatch-publish", "x-hatch-receipt", "x-hatch-receipt-path", "correlation_id", "Hatch-Submission-ID", "Idempotency-Replayed"}
 		}

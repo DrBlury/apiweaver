@@ -26,6 +26,9 @@ var asyncapiOfflineHTML string
 //go:embed assets/openapi-offline.html
 var openapiOfflineHTML string
 
+//go:embed assets/explorer.html
+var explorerComponents string
+
 //go:embed assets/HATCH-LICENSE.txt
 var hatchLicense string
 
@@ -60,10 +63,10 @@ var (
 		template.New("asyncapi").Parse(string(asyncapiHTML)),
 	)
 	templateAsyncAPIOffline = template.Must(
-		template.New("asyncapi-offline").Parse(asyncapiOfflineHTML),
+		template.New("asyncapi-offline").Parse(asyncapiOfflineHTML + explorerComponents),
 	)
 	templateOpenAPIOffline = template.Must(
-		template.New("openapi-offline").Parse(openapiOfflineHTML),
+		template.New("openapi-offline").Parse(openapiOfflineHTML + explorerComponents),
 	)
 )
 

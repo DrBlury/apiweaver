@@ -52,11 +52,29 @@ Keep credentials and configuration out of metadata. The helper adds no authentic
 
 [Hatch](https://github.com/DrBlury/hatch) services with infrastructure endpoints use `info.WithHatchExplorer(projectName)` in place of `WithOfflineOpenAPI()`. Pass `spec.MarshalJSON` and `eventcontract.JSON` as the document providers. The generated application’s `logic.Ready` checks [Protoflow](https://github.com/DrBlury/protoflow) and storage. Register `logic.Ready` once so a single probe request runs each check once.
 
-When both documents are enabled, **Events** and **HTTP API** link the offline viewers. The event viewer shows AsyncAPI 3 send and receive operations, AsyncAPI 2 publish and subscribe operations, message schemas, required fields and examples. Search by address, message, handler or operation. A Hatch message with `x-hatch-operation-id` links directly to the corresponding HTTP operation. The viewer can inspect contracts without sending an event to a broker.
+When both documents are enabled, **Events** and **HTTP API** link the offline viewers. The event viewer shows AsyncAPI 3 send and receive operations, AsyncAPI 2 publish and subscribe operations, message schemas, required fields and examples. A Hatch message with `x-hatch-operation-id` links directly to the corresponding HTTP operation. Inspecting an event never sends it to a broker.
+
+## Explore a large contract
+
+Press `/` outside a text field or use `Ctrl+K` or `⌘K` to search. Enter several words in any order. The HTTP explorer matches the method, path, tags, operation ID, summary, description, parameter names and published topic. The event explorer matches channels, messages, handlers and linked HTTP operation IDs. Narrow results by HTTP method or event action. Use the arrow keys to move through results, Enter to open one and Escape to clear both filters. Selecting a result never submits a request.
+
+For example, type `orders post` to find order submissions. On a phone you can also use the endpoint picker. Send a request to compare the status, elapsed time and response size. Switch between **Formatted** and **Raw** to inspect whitespace. Formatting preserves the original numeric digits. Large responses remain plain text and the preview stops at 1 MiB.
+
+**Recent requests** holds up to twelve route templates, HTTP statuses and timings in this page. Reopening an entry loads the operation's form without replaying it. Entered values, request and response bodies, headers and keys stay out of the list. Use **Clear history** to empty it. Leaving the page also clears the list.
+
+### Export a client example
+
+Choose **curl**, **Node.js** or **Python 3**, then copy the example. Templates replace parameter values and the body with placeholders. URL placeholders appear percent-encoded. Replace them before running the code. A bearer-protected route reads `API_TOKEN` from the environment, or `HATCH_API_TOKEN` in a Hatch service.
+
+To reproduce the exact request, review the form for personal or confidential data, then select **Include request data** immediately before copying. The example will contain the actual path values, query, non-authentication headers, idempotency key and JSON. This permission resets after a copy, an edit or a route change. Recognizable sensitive field names and the entered bearer token are blocked. Only you can assess the meaning of arbitrary custom fields.
+
+Run curl in a POSIX shell. For Node.js, save the snippet as `request.mjs` and run `node request.mjs` with Node 22 or newer. The Python 3 example uses the standard library. The clients do not follow redirects. Copying sends nothing, but running a write example can change service data.
 
 ### Follow a request
 
-Open a publishing operation and click its **Publishes** link. Select a related channel to move between handler inputs and outputs. A message links back to each HTTP operation that produces it. If Hatch supplies a compatible example, **Copy command** copies a local `hatch try` invocation. Run it in the generated project to execute that handler in isolation. Custom handler side effects still apply.
+Open a publishing operation and click its **Publishes** link. **Connected channels** groups handler inputs and outputs by distance. It follows each declared branch, flags paths that return to the selected channel and shows up to five hops and 24 neighbors per direction. Select any channel to continue. A handler with several inputs links to its other input channels. Nested payload fields expand to four levels with an 80-field preview per message. Open **Payload schema** for the declaration. Shared messages link to other channels using the same local reference.
+
+A message links back to each HTTP operation that produces it. If Hatch supplies a compatible example, **Copy command** copies a local `hatch try` invocation. Run it in the generated project to execute that handler in isolation. Custom handler side effects still apply.
 
 For async submissions with a local `Location` and a declared GET operation, **Open receipt** checks the record ID and compares its `correlation_id` to the original submission ID. The explorer retries a pending 202 for a few seconds. A GET operation that declares 202 treats a 404 as a missing record. Older receipt endpoints use 404 while a worker creates the record, so the explorer retries those reads. If the receipt is still pending, send the same GET again. The explorer keeps the comparison and never automatically replays the POST.
 
@@ -70,6 +88,8 @@ Hatch adds the following optional extensions. A standard OpenAPI or AsyncAPI doc
 | OpenAPI POST operation | `x-hatch-receipt` | Enable bounded GET retries and receipt verification |
 | OpenAPI POST operation | `x-hatch-receipt-path` | Declare a receipt GET path when it differs from the submission path plus `/{id}` |
 | AsyncAPI receive operation | `x-hatch-forward` | Address of the next channel |
+| AsyncAPI receive operation | `x-hatch-forwards` | Ordered list of output addresses. A nonempty list takes precedence over the single address. |
+| AsyncAPI receive operation | `x-hatch-handler` | Handler name shared by related input channels |
 | AsyncAPI message | `x-hatch-operation-id` or `x-hatch-operation-ids` | Link to one or more originating HTTP operations |
 
 For an ingress under `/dispatch`, set `info.WithBaseURL("/dispatch")` and strip that prefix before requests reach the mux. `WithBaseURL` changes viewer links only. `info.OpenAPISpecURL("/dispatch")` returns `/dispatch/info/openapi.json`, and `info.AsyncAPISpecURL` resolves the event contract the same way.
@@ -89,7 +109,7 @@ parameters:
     schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'}
 ```
 
-The explorer generates an editable key for the required header. After a timeout, retry with the **same key, scope and body**. Reset restores the example fields and retains the key. Choose **New key** for a separate command. **Copy curl** includes the selected key and uses an environment variable for the bearer token. Keep a copy of the key if you need to retry after leaving the page.
+The explorer generates an editable key for the required header. After a timeout, retry with the **same key, scope and body**. **Stop waiting** cancels the browser's wait. The service may already have accepted the command. Reset restores the example fields and retains the key. Choose **New key** for a separate command. To copy the selected key with a client example, choose **Include request data** first. Keep a private copy of the key if you need to retry after leaving the page.
 
 Your service must store the result for each key and reject reuse with different input. A new command returns 202 and a local `Location` such as `/operations/job-7`. The explorer extracts only the ID and builds a same-origin GET from the declared path. The path must have a fixed prefix ending in `/{id}`. An absolute URL, query string or unrelated location cannot trigger a follow-up.
 
@@ -107,4 +127,4 @@ Give each HTTP request a fresh `X-Request-ID`. Return the first request ID as `H
 
 A failed check returns `503 application/problem+json`. A missing provider on a manually mounted JSON handler, invalid document, or template execution failure returns `500`. Default responses hide private causes. To collect internal diagnostics, pass a responder configured with `responder.WithErrorReporter` through `info.WithInfoResponder`. Filter sensitive values before recording any error.
 
-Run `go test -race ./info ./probe` to check route registration, cancellation, conditional requests, view rendering and safe failures. The offline OpenAPI viewer derives from the [MIT-licensed Hatch explorer](assets/HATCH-LICENSE.txt).
+Run `go test -race ./info ./probe` to check route registration, cancellation, conditional requests, view rendering and safe failures. The [browser checks](../CONTRIBUTING.md) also exercise [large catalogs](../tests/browser/catalog.js), filtered deep links, cyclic event graphs, export consent, history privacy and interrupted receipt reads. The offline OpenAPI viewer derives from the [MIT-licensed Hatch explorer](assets/HATCH-LICENSE.txt).

@@ -55,6 +55,7 @@ type InfoHandler struct {
 	asyncapiProvider     AsyncAPIProvider
 	asyncapiTemplate     *template.Template
 	asyncapiDataProvider AsyncAPITemplateDataProvider
+	hatchExplorer        bool
 	probeTimeout         time.Duration
 	livenessChecks       []ProbeFunc
 	readinessChecks      []ProbeFunc
@@ -187,13 +188,13 @@ func WithUIType(uiType UIType) InfoOption {
 
 // WithOfflineOpenAPI selects the self-contained OpenAPI 3 explorer. Its
 // requests stay under the same-origin base URL. A documented HTTP bearer
-// scheme enables an in-memory token field and $API_TOKEN in curl examples.
+// scheme enables an in-memory token field and $API_TOKEN in client examples.
 func WithOfflineOpenAPI() InfoOption {
 	return withExplorer("", false)
 }
 
 // WithHatchExplorer selects the offline OpenAPI explorer with a project
-// name, Hatch branding and the $HATCH_API_TOKEN environment variable hint.
+// name and the $HATCH_API_TOKEN hint. Both offline viewers use Hatch branding.
 func WithHatchExplorer(projectName string) InfoOption {
 	return withExplorer(projectName, true)
 }
@@ -201,6 +202,7 @@ func WithHatchExplorer(projectName string) InfoOption {
 func withExplorer(projectName string, hatch bool) InfoOption {
 	return func(ih *InfoHandler) {
 		ih.openapiTemplate = templateOpenAPIOffline
+		ih.hatchExplorer = hatch
 		ih.dataProvider = func(_ *http.Request, baseURL string) any {
 			return map[string]any{
 				"BaseURL":     baseURL,
@@ -232,6 +234,7 @@ func WithOfflineAsyncAPI() InfoOption {
 			return map[string]any{
 				"BaseURL":    baseURL,
 				"HasOpenAPI": ih.swaggerProvider != nil,
+				"Hatch":      ih.hatchExplorer,
 			}
 		}
 	}

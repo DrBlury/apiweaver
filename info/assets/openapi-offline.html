@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"{{if .Hatch}} data-hatch{{end}}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -9,492 +9,133 @@
       content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <title>{{if .ProjectName}}{{.ProjectName}} · {{end}}API explorer</title>
+    {{template "explorerStyle"}}
     <style>
-      :root {
-        --surface: #fff;
-        --bg: #f7f7f4;
-        --ink: #1e211f;
-        --muted: #646863;
-        --border: #dedfd9;
-        --orange: #ec581a;
-        --green: #14734d;
-        --warn: #b13726;
-        --wash: #fff0e7;
-        --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
-        font:
-          15px/1.5 -apple-system,
-          BlinkMacSystemFont,
-          "Segoe UI",
-          sans-serif;
-        color: var(--ink);
-        background: var(--bg);
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --surface: #202220;
-          --bg: #151715;
-          --ink: #f3f2ef;
-          --muted: #aeafa9;
-          --border: #363a35;
-          --green: #77dcaa;
-          --orange: #ff8146;
-          --warn: #ff917f;
-          --wash: #492f22;
-        }
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body,
-      h1,
-      h2,
-      p,
-      pre {
-        margin: 0;
-      }
-      header {
-        background: var(--surface);
-        border-bottom: 1px solid var(--border);
-      }
-      nav,
-      main {
-        max-width: 1220px;
-        margin: auto;
-        padding-inline: 4%;
-      }
-      nav,
-      .brand,
-      .head,
-      .title,
-      .controls,
-      .endpoint {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      nav {
-        height: 74px;
-      }
-      .brand {
-        flex: none;
-        font-size: 22px;
-        font-weight: 750;
-        letter-spacing: -1px;
-        gap: 8px;
-      }
-      .logo {
-        width: 32px;
-        height: 35px;
-        color: var(--orange);
-      }
-      .slash {
-        font-weight: 300;
-        color: var(--border);
-        font-size: 24px;
-      }
-      .project {
-        font: 14px var(--mono);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .links {
-        display: flex;
-        gap: 16px;
-        margin-left: auto;
-      }
-      a {
-        color: inherit;
-        text-underline-offset: 3px;
-        white-space: nowrap;
-        font-size: 13px;
-      }
-      main {
-        display: grid;
-        grid-template-columns: 265px minmax(0, 1fr);
-        gap: clamp(28px, 5vw, 70px);
-        margin: 44px auto 70px;
-      }
-      aside,
-      article,
-      .controls > * {
-        min-width: 0;
-      }
-      h1 {
-        font-size: 25px;
-        letter-spacing: -0.05em;
-        line-height: 1.2;
-        font-weight: 650;
-      }
-      h2 {
-        font-size: 18px;
-        font-weight: 610;
-        letter-spacing: -0.03em;
-      }
-      input,
-      button,
-      textarea,
-      select {
-        font: inherit;
-        font-size: 14px;
-        background: var(--surface);
-        color: inherit;
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 8px 12px;
-      }
-      input,
-      textarea,
-      select {
-        width: 100%;
-        min-width: 0;
-      }
-      input[type="search"] {
-        margin-top: 19px;
-      }
-      button,
-      summary,
-      select {
-        cursor: pointer;
-      }
-      button {
-        font-weight: 540;
-        white-space: nowrap;
-      }
-      button:disabled {
-        opacity: 0.6;
-        cursor: progress;
-      }
-      button:hover,
-      .endpoint:hover {
-        background: var(--bg);
-      }
-      :focus-visible {
-        outline: 2px solid var(--orange);
-        outline-offset: 3px;
-      }
-      #send {
-        background: #242723;
-        color: white;
-        border-color: #242723;
-        padding-inline: 20px;
-      }
-      @media (prefers-color-scheme: dark) {
-        #send {
-          background: var(--orange);
-          color: var(--bg);
-        }
-      }
-      #send:hover {
-        background: #bf420c;
-        border-color: #bf420c;
-        color: white;
-      }
-      .note,
-      .group,
-      label,
-      summary,
-      .meta,
-      .status {
-        font-size: 13px;
-        color: var(--muted);
-      }
-      .group {
-        margin: 22px 0 7px;
-        font-weight: 550;
-      }
-      .endpoint {
-        width: 100%;
-        padding: 10px 8px;
-        gap: 7px;
-        border: 1px solid transparent;
-        text-align: left;
-        background: none;
-      }
-      .endpoint:hover {
-        border-color: var(--border);
-      }
-      .endpoint[aria-current="true"] {
-        background: var(--surface);
-        border-color: var(--border);
-      }
       .verb {
-        font: 600 11px/1.5 var(--mono);
-        letter-spacing: 0.02em;
-        min-width: 54px;
-        text-align: center;
-        padding: 3px 4px;
-        border-radius: 5px;
-        color: var(--green);
-        background: color-mix(in srgb, currentColor 10%, transparent);
+        font: 650 11px/1.5 var(--mono); letter-spacing: .02em; min-width: 55px; text-align: center;
+        padding: 3px 4px; border-radius: 5px; color: var(--green);
+        background: color-mix(in srgb, currentColor 11%, transparent);
       }
-      .post {
-        color: #b44513;
-      }
-      .delete {
-        color: var(--warn);
-      }
-      .put,
-      .patch {
-        color: #4461b6;
-      }
-      @media (prefers-color-scheme: dark) {
-        .post {
-          color: var(--orange);
-        }
-        .put,
-        .patch {
-          color: #91aeff;
-        }
-      }
-      code {
-        font: 13px/1.5 var(--mono);
-        overflow-wrap: anywhere;
-        white-space: normal;
-      }
-      .title code {
-        font-size: clamp(16px, 2.1vw, 24px);
-        font-weight: 550;
-        letter-spacing: -0.03em;
-      }
-      .title .verb {
-        padding: 5px 10px;
-        font-size: 13px;
-      }
-      #summary {
-        margin-top: 8px;
-        color: var(--muted);
-        overflow-wrap: anywhere;
-      }
-      #topic-link[hidden] { display: none }
+      .post { color: var(--warm) }
+      .delete { color: var(--warn) }
+      .put, .patch { color: var(--blue) }
+      .title { display: flex; align-items: baseline; gap: 12px }
+      .title code { min-width: 0; font-size: clamp(17px,2vw,24px); font-weight: 600; letter-spacing: -.035em }
+      .title .verb { padding: 5px 10px; font-size: 13px }
+      #summary { color: var(--muted); margin-top: 6px }
       #topic-link {
-        white-space: normal;
-        margin-top: 10px;
-        display: inline-flex;
-        max-width: 100%;
-        align-items: baseline;
-        gap: 7px;
-        flex-wrap: wrap;
-        color: var(--green);
-        font-size: 13px;
-        font-weight: 550;
-        text-decoration: none;
+        margin-top: 10px; display: inline-flex; max-width: 100%; align-items: baseline; gap: 7px;
+        flex-wrap: wrap; color: var(--green); font-size: 13px; font-weight: 550; text-decoration: none;
       }
       #topic-link code {
-        background: var(--surface);
-        border: 1px solid var(--border);
-        padding: 2px 6px;
-        border-radius: 6px;
-        font: 13px/1.5 var(--mono);
-        color: var(--ink);
-        word-break: break-word;
+        background: var(--surface); border: 1px solid var(--line); padding: 3px 7px;
+        border-radius: 6px; color: var(--ink); min-width: 0;
       }
       #topic-link:hover code { border-color: var(--green) }
-      #headers { display: flex; flex-wrap: wrap; gap: 6px 16px }
-      #headers span { min-width: 0; overflow-wrap: anywhere }
-      #delivery { margin-top: 10px; color: var(--green) }
-      #delivery.error { color: var(--warn) }
-      #delivery.pending { color: var(--muted) }
-      .key-field {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: end;
-        gap: 6px 10px;
+      .panel { margin-top: 20px; min-width: 0 }
+      #auth, #params label, #bodyLabel { display: block; font-weight: 550; margin-top: 14px }
+      #request input:not([type=checkbox]), textarea {
+        display: block; margin-top: 6px; font: 13px/1.6 var(--mono); background: var(--bg);
+        color: var(--ink); padding: 11px 13px;
       }
-      #key-help { grid-column: 1 / -1 }
+      textarea { min-height: 120px; resize: vertical; tab-size: 2 }
+      #request .note { font-weight: 400 }
+      #key-help { grid-column: 1/-1 }
       #new-key { min-height: 45px }
-      .panel {
-        padding: 25px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        margin-top: 22px;
+      .key-field { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 6px 10px }
+      #auth .note { display: block; margin-top: 6px }
+      #empty, #contract { margin-top: 14px }
+      #schema { font-size: 12px }
+      .controls { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+      .where { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 7px }
+      #version { max-width: 32%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+      #send { background: var(--primary); color: var(--on-primary); border-color: transparent; padding-inline: 18px }
+      #send:hover { filter: brightness(1.09) }
+      #cancel { color: var(--warn) }
+      #reset { color: var(--muted); border-color: transparent; margin-left: auto }
+      #reset:hover { color: var(--accent) }
+      #client { font-weight: 550; max-width: 100% }
+      .exports { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding-top: 14px; margin-top: 16px; border-top: 1px solid var(--line) }
+      .exports label { margin-left: auto }
+      #export-options { margin-top: 10px }
+      .exports label { color: var(--ink); display: inline-flex; align-items: center; gap: 7px; cursor: pointer }
+      .exports input { width: 15px; height: 15px; accent-color: var(--accent); margin: 0 }
+      #export-options .note { flex: 1 1 280px; font-size: 12px }
+      #feedback, #delivery { margin-top: 12px }
+      #response .head { margin-bottom: 12px }
+      #status { font: 600 13px/1.5 var(--mono); overflow-wrap: anywhere }
+      #headers { display: flex; flex-wrap: wrap; gap: 6px 12px }
+      #headers span { min-width: 0; overflow-wrap: anywhere; font: 12px/1.6 var(--mono) }
+      #delivery.good { color: var(--green) }
+      #delivery.error { color: var(--warn) }
+      #follow { margin-top: 14px; color: var(--accent) }
+      #body-tools { margin-top: 12px; font: 12px/1.5 var(--mono) }
+      #view-mode { font-size: 12px; padding: 5px 8px }
+      #output.plain { white-space: pre; overflow-wrap: normal }
+      #history summary { font-size: 14px; color: var(--ink) }
+      #history .note { margin-block: 10px }
+      #history button { padding: 6px 10px; font-size: 12px }
+      #history-list button {
+        display: grid; width: 100%; grid-template-columns: 58px minmax(0,1fr) auto; gap: 8px;
+        align-items: baseline; text-align: left; background: transparent; border: 0;
+        border-top: 1px solid var(--line); border-radius: 0; padding: 10px 0;
       }
-      .head {
-        justify-content: space-between;
-        margin-bottom: 16px;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-      .note,
-      .group,
-      .meta {
-        overflow-wrap: anywhere;
-      }
-      label {
-        display: block;
-        font-weight: 540;
-        margin-top: 15px;
-      }
-      label input,
-      textarea,
-      pre {
-        display: block;
-        font: 13px/1.65 var(--mono);
-        margin-top: 6px;
-        background: var(--bg);
-        color: var(--ink);
-        padding: 11px 15px;
-      }
-      textarea {
-        min-height: 120px;
-        resize: vertical;
-        tab-size: 2;
-      }
-      pre {
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        max-height: 420px;
-        overflow: auto;
-        border-radius: 10px;
-      }
-      .controls {
-        margin-top: 20px;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      #reset {
-        margin-left: auto;
-        border-color: transparent;
-        color: var(--muted);
-      }
-      summary {
-        margin-top: 16px;
-      }
-      #schema {
-        font-size: 12px;
-      }
-      [hidden],
-      #picker {
-        display: none;
-      }
-      .good {
-        color: var(--green);
-      }
-      .error {
-        color: var(--warn);
-      }
-      #feedback {
-        margin-top: 10px;
-        overflow-wrap: anywhere;
-      }
-      #loader {
-        margin-top: 20px;
-      }
-      #follow {
-        margin-top: 14px;
+      #history-list button:hover code { color: var(--accent) }
+      #history-list code { min-width: 0; font-size: 12px }
+      #history-list .meta { font: 12px/1.6 var(--mono); text-align: right }
+      #picker { display: none }
+      @media (min-width: 1180px) {
+        .workbench { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; align-items: start }
+        #response { position: sticky; top: 20px }
+        #output { max-height: min(60vh,640px) }
       }
       @media (max-width: 800px) {
-        .links {
-          flex-direction: column;
-          gap: 4px;
-          align-items: flex-end;
-        }
-        nav {
-          height: 62px;
-          gap: 8px;
-        }
-        .brand {
-          font-size: 19px;
-        }
-        .project {
-          font-size: 12px;
-        }
-        main {
-          display: block;
-          margin-top: 26px;
-        }
-        #picker {
-          display: block;
-          margin: 14px 0 24px;
-        }
-        #filter,
-        #routes {
-          display: none;
-        }
-        .panel {
-          padding: 18px;
-          margin-top: 16px;
-        }
-        #reset {
-          margin-left: 0;
-        }
-        button {
-          padding: 8px 10px;
-          font-size: 13px;
-        }
-        #send {
-          padding-inline: 13px;
-        }
-        textarea,
-        pre {
-          font-size: 12px;
-        }
-        h1 {
-          font-size: 22px;
-        }
-        #response {
-          overflow-wrap: anywhere;
-        }
+        #picker { display: block; width: 100%; font-family: var(--mono); margin-top: 2px }
+        #routes { display: none }
+        .searching #routes { display: block }
+        .searching #picker { display: none }
+        #send { padding-inline: 13px }
+        #request input:not([type=checkbox]) { font-size: 16px }
       }
       @media (max-width: 480px) {
-        nav {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) auto;
-          gap: 0 12px;
-          height: auto;
-          padding-block: 10px;
-        }
-        .logo { width: 24px; height: 26px }
-        .slash { display: none }
-        .project { grid-column: 1; margin-left: 32px }
-        .links { grid-column: 2; grid-row: 1 / 3 }
+        .panel { margin-top: 14px }
+        .exports button, #client { flex: 1 }
+        .exports label { flex-basis: 100%; margin-top: 6px }
+        #version { display: none }
       }
     </style>
   </head>
   <body data-base="{{ .BaseURL }}">
     <header>
-      <nav>
-        <div class="brand">
-          {{if .Hatch}}
-          <svg class="logo" viewBox="0 0 36 40" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M2 23C2 14 10 2 18 2s16 12 16 21L23 18l-7 7-5-5zM2 27l8-3 6 6 8-7 10 5C29 42 7 42 2 27Z"
-            />
-          </svg>
-          Hatch
-          {{else}}
-          <svg class="logo" viewBox="0 0 36 40" aria-hidden="true" fill="none" stroke="currentColor"
-               stroke-linecap="round" stroke-width="3">
-            <path d="M3 16v8m6-12v16m6-22v28m6-21v14m6-17v20m6-13v6"/>
-          </svg>
-          APIWeaver
-          {{end}}
-        </div>
-        <span class="slash">/</span>
+      <nav class="wrap" aria-label="Documentation">
+        {{template "brand" .}}
         <span class="project" id="project">{{.ProjectName}}</span>
+        <span class="chip" id="version"></span>
         <div class="links">
           {{if .HasAsyncAPI}}<a href="asyncapi.html" id="events-link">Events</a>{{end}}
           <a href="openapi.json" id="json-link">OpenAPI JSON ↗</a>
         </div>
       </nav>
     </header>
-    <main>
+    <main class="wrap">
       <aside>
-        <h1>API explorer</h1>
-        <input type="search" id="filter" placeholder="Filter endpoints" aria-label="Filter endpoints" autocomplete="off" />
-        <div id="routes"></div>
+        <div class="head"><h1>API explorer</h1><span id="count" role="status"></span></div>
+        <div class="search" role="search">
+          {{template "searchBox" "endpoints"}}
+          <select id="kind" aria-label="HTTP method"><option value="">All methods</option></select>
+        </div>
+        <nav id="routes" class="results" aria-label="Endpoints"></nav>
         <select id="picker" aria-label="Choose an endpoint"></select>
         <p role="status" id="loader">Loading endpoints…</p>
       </aside>
       <article id="workspace" hidden>
         <div class="title">
           <span class="verb" id="method"></span>
-          <code id="path"></code>
+          <code id="path" tabindex="-1"></code>
         </div>
         <p id="summary"></p>
         {{if .HasAsyncAPI}}<a id="topic-link" hidden></a>{{end}}
+        <div class="workbench">
         <form class="panel" id="request" autocomplete="off">
           <div class="head">
             <h2>Request</h2>
@@ -503,7 +144,7 @@
           <label id="auth" hidden>
             Bearer token
             <input id="token" type="password" placeholder="{{if .Hatch}}HATCH_API_TOKEN from .env{{else}}API_TOKEN{{end}}" autocomplete="off" spellcheck="false" />
-            <span class="note">Used for this tab only. Copied commands refer to {{if .Hatch}}$HATCH_API_TOKEN{{else}}$API_TOKEN{{end}}.</span>
+            <span class="note">Kept in this page. Client examples reference {{if .Hatch}}$HATCH_API_TOKEN{{else}}$API_TOKEN{{end}}.</span>
           </label>
           <div id="params"></div>
           <label id="bodyLabel">
@@ -517,27 +158,57 @@
           </details>
           <div class="controls">
             <button type="submit" id="send">Send request →</button>
-            <button type="button" id="copy">Copy curl</button>
+            <button type="button" id="cancel" hidden>Stop waiting</button>
             <button type="button" id="reset">Reset</button>
           </div>
+          <div class="exports">
+              <select id="client" aria-label="Client language">
+                <option value="curl">curl</option>
+                <option value="node">Node.js</option>
+                <option value="python">Python 3</option>
+              </select>
+              <button type="button" id="copy">Copy curl</button>
+            <label><input id="include-values" type="checkbox" aria-describedby="disclosure"> Include request data</label>
+          </div>
+          <div id="export-options">
+            <p class="note" id="disclosure">Templates use placeholders. Check your path, query, headers, key and body for private data before including them.</p>
+          </div>
+          <pre id="snippet" tabindex="0" hidden></pre>
           <div class="note" role="status" id="feedback" hidden></div>
         </form>
-        <section class="panel" id="response" aria-live="polite">
+        <section class="panel" id="response">
           <div class="head">
             <h2>Response</h2>
-            <span class="status" id="status"></span>
+            <span class="status" id="status" role="status"></span>
           </div>
           <p class="note" id="headers">Send a request to see the response here.</p>
-          <p class="note" id="delivery" hidden></p>
-          <pre id="output" hidden></pre>
+          <p class="note" id="delivery" role="status" hidden></p>
+          <div class="head" id="body-tools" hidden>
+            <span class="meta" id="body-size"></span>
+            <select id="view-mode" aria-label="Response format">
+              <option value="pretty">Formatted</option>
+              <option value="raw">Raw</option>
+            </select>
+          </div>
+          <pre id="output" tabindex="0" hidden></pre>
           <button id="follow" type="button" hidden>Open record →</button>
         </section>
+        </div>
+        <details id="history" class="panel" hidden>
+          <summary>Recent requests <span id="history-count" class="chip"></span></summary>
+          <div class="head">
+            <p class="note">Select a route to open its form. Only status, timing and route templates appear here.</p>
+            <button type="button" id="clear-history">Clear history</button>
+          </div>
+          <div id="history-list"></div>
+        </details>
       </article>
     </main>
     <template id="license">{{ .License }}</template>
     <script>
       "use strict";
       const $ = (id) => document.getElementById(id);
+      {{template "explorerScript"}}
       const tokenName = {{if .Hatch}}"HATCH_API_TOKEN"{{else}}"API_TOKEN"{{end}};
       const verbs = ["post", "get", "put", "patch", "delete", "head", "options"];
       let base, spec,
@@ -621,6 +292,8 @@
                 ? op["x-hatch-receipt-path"] : path + "/{id}",
               tag: op.tags?.[0] || "Application",
               summary: op.summary || op.description || id,
+              keywords: [method, path, id, ...(op.tags || []), op.summary, op.description, op["x-hatch-publish"],
+                ...[...parameters.values()].map(param => param.name)].join(" ").toLowerCase(),
               parameters: [...parameters.values()],
               body: media ? media.schema || {} : undefined,
               sample: media?.example,
@@ -653,25 +326,44 @@
         return node("span", op.method, "verb " + op.method.toLowerCase());
       }
       function drawList() {
-        const q = $("filter").value.toLowerCase().trim();
-        $("routes").replaceChildren();
-        const groups = new Map();
+        const matches = searchTerms(), method = $("kind").value;
+        const groups = new Map(), visible = [];
         for (const op of operations) {
-          if (![op.method, op.path, op.tag, op.summary, op.id, op.publishes].join(" ").toLowerCase().includes(q)) continue;
+          if ((method && method !== op.method) || !matches(op.keywords)) continue;
           if (!groups.has(op.tag)) groups.set(op.tag, []);
           groups.get(op.tag).push(op);
+          visible.push(op);
         }
-        for (const [tag, items] of groups) {
-          $("routes").append(node("p", tag === "APIInfo" ? "Service info" : tag, "group"));
-          for (const op of items) {
-            const b = node("button", "", "endpoint");
-            b.append(badge(op), node("code", op.path));
-            b.setAttribute("aria-current", String(op === selected));
-            b.onclick = () => select(op);
-            $("routes").append(b);
+        $("count").textContent = visible.length + " / " + operations.length;
+        const items = document.createDocumentFragment();
+        for (const [tag, entries] of groups) {
+          items.append(node("p", tag === "APIInfo" ? "Service info" : tag, "group"));
+          for (const op of entries) {
+            if (!op.button) {
+              const b = node("button", "", "endpoint");
+              b.append(badge(op), node("code", op.path));
+              b.title = op.summary;
+              b.setAttribute("aria-label", op.method + " " + op.path);
+              b.onclick = () => openOperation(op);
+              op.button = b;
+              op.option = new Option(op.method + " " + op.path, op.id);
+            }
+            op.button.tabIndex = -1;
+            op.button.setAttribute("aria-current", String(op === selected));
+            items.append(op.button);
           }
         }
-        if (!groups.size) $("routes").append(node("p", "No matching endpoints", "group"));
+        if (!groups.size) items.append(node("p", "No matching endpoints", "group"));
+        $("routes").replaceChildren(items);
+        resultTabStop($("routes"));
+        $("picker").replaceChildren(...visible.map(op => op.option));
+        $("picker").value = selected?.id || "";
+      }
+      function openOperation(op) {
+        $("filter").value = $("kind").value = "";
+        document.querySelector("aside").classList.remove("searching");
+        select(op);
+        focusDetail($("path"));
       }
       function feedback(text, error = false) {
         $("feedback").textContent = text;
@@ -693,6 +385,7 @@
       }
       function setBusy(busy) {
         $("send").disabled = busy;
+        $("cancel").hidden = !busy;
         if ($("new-key")) {
           $("new-key").disabled = busy;
           $("idempotency-key").disabled = busy;
@@ -706,8 +399,8 @@
         $("follow").hidden = true;
         $("follow").onclick = null;
         $("delivery").hidden = true;
-        $("output").hidden = true;
-        $("output").textContent = "";
+        resetPreview();
+        resetExport();
         $("status").textContent = "";
         $("headers").textContent = "Send a request to see the response here.";
         drawTopic();
@@ -765,7 +458,7 @@
           if (sample !== undefined && param.in === "path" && op.method !== "DELETE") input.value = String(sample);
           input.autocomplete = "off";
           input.spellcheck = false;
-          label.append(input);
+          label.append(node("span", param.in, "where"), input);
           const key = param.in === "header" && param.required && /^Idempotency-Key$/i.test(param.name);
           $("params").append(key ? keyField(op, label, input) : label);
           return { param, input };
@@ -775,11 +468,11 @@
         $("auth").hidden = op.auth !== "bearer";
         $("body").value = op.body ? JSON.stringify(op.sample ?? example(op.body), null, 2) : "";
         $("body").rows = Math.min(14, Math.max(4, $("body").value.split("\n").length));
-        $("schema").textContent = JSON.stringify(
+        paintJSON($("schema"), JSON.stringify(
           { request: op.body ? resolve(op.body) : undefined, responses: op.responses },
           null,
           2,
-        );
+        ));
         $("contract").open = false;
         history.replaceState(null, "", "#" + encodeURIComponent(op.id));
         feedback(op.auth === "unsupported" ? "This operation uses an unsupported security scheme." : "", true);
@@ -794,7 +487,7 @@
         if (path.split("/").some(part => part === "." || part === "..")) throw Error("Invalid API path.");
       }
 
-      function request() {
+      function request(placeholders = false) {
         let path = selected.path;
         localPath(path);
         if (selected.auth === "unsupported") throw Error("This operation uses an unsupported security scheme.");
@@ -802,11 +495,13 @@
         const headers = Object.create(null);
         const query = new URLSearchParams();
         for (const { param, input } of params) {
-          const value = input.value.trim();
+          const entered = input.value.trim();
           const name = param.name;
           if (typeof name !== "string" || !name || sensitiveName.test(name))
             throw Error("Unsupported or sensitive parameter. Use a bearer scheme for authentication.");
-          if (input.id === "idempotency-key" && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(input.value))
+          if (placeholders && !entered && !input.required) continue;
+          const value = placeholders ? "<" + name.replace(/[^A-Za-z0-9_-]/g, "_") + ">" : entered;
+          if (!placeholders && input.id === "idempotency-key" && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(input.value))
             throw Error("Use 1–128 characters for the key. Start with a letter or digit and use only letters, digits, dot, underscore, colon or hyphen.");
           if (!value && input.required) throw Error("Provide " + name + ".");
           if (!value) continue;
@@ -835,57 +530,127 @@
         if (selected.body) {
           if (["GET", "HEAD"].includes(init.method)) throw Error("This method cannot send a body.");
           const raw = $("body").value.trim();
-          try {
-            JSON.parse(raw);
-          } catch {
-            throw Error("Enter a valid JSON body.");
+          if (!placeholders) {
+            try { JSON.parse(raw); }
+            catch { throw Error("Enter a valid JSON body."); }
           }
           headers["Content-Type"] = "application/json";
-          init.body = raw;
+          init.body = placeholders ? "<JSON_BODY>" : raw;
         }
         return { url, init };
       }
 
-      function command() {
-        const { url, init } = request();
-        const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
-        let line = "curl -q -i --globoff -X " + init.method + " " + quote(url.href);
+      // Never interpolate user input as code. Pass the original JSON as a
+      // quoted string, preserving integer precision and exact retry payloads.
+      function curl(url, init, bearer) {
+        const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
+        let line = "curl -q -i --globoff --max-time 35 -X " + init.method + " " + quote(url.href);
         for (const [name, value] of Object.entries(init.headers)) line += " -H " + quote(name + ": " + value);
-        if (init.body) {
+        if (init.body) line += " --data-raw " + quote(init.body);
+        if (bearer) line += ' -H "Authorization: Bearer $' + tokenName + '"';
+        return line;
+      }
+      function javascript(url, init, bearer) {
+        const lines = ["const headers = " + JSON.stringify(init.headers, null, 2) + ";"];
+        if (bearer) lines.push(
+          "const token = process.env." + tokenName + ";",
+          'if (!token) throw Error("Set ' + tokenName + ' first.");',
+          'headers.Authorization = "Bearer " + token;'
+        );
+        lines.push("const response = await fetch(" + JSON.stringify(url.href) + ", {",
+          "  method: " + JSON.stringify(init.method) + ", headers,",
+          '  redirect: "error", signal: AbortSignal.timeout(35000),');
+        if (init.body) lines.push("  body: " + JSON.stringify(init.body) + ",");
+        return [...lines, "});", "console.log(response.status, await response.text());"].join("\n");
+      }
+      function python(url, init, bearer) {
+        const protocol = url.protocol === "https:" ? "HTTPSConnection" : "HTTPConnection";
+        const lines = ["import http.client"];
+        if (bearer) lines.push("import os");
+        lines.push("", "headers = " + JSON.stringify(init.headers, null, 4));
+        if (bearer) lines.push('headers["Authorization"] = "Bearer " + os.environ["' + tokenName + '"]');
+        lines.push("conn = http.client." + protocol + "(" + JSON.stringify(url.host) + ", timeout=35)",
+          "try:", "    conn.request(" + JSON.stringify(init.method) + ", " + JSON.stringify(url.pathname + url.search) + ",",
+          "                 headers=headers,");
+        if (init.body) lines.push("                 body=" + JSON.stringify(init.body) + '.encode("utf-8"),');
+        return [...lines, "    )", "    response = conn.getresponse()",
+          '    print(response.status, response.read().decode("utf-8", errors="replace"))',
+          "finally:", "    conn.close()"].join("\n");
+      }
+      function command(include) {
+        const { url, init } = request(!include);
+        const token = $("token").value.trim();
+        const privateValue = value => !!token && typeof value === "string" && value.includes(token);
+        if (include && init.body) {
           JSON.parse(init.body, (key, value) => {
-            if (sensitiveName.test(key)) throw Error("Remove sensitive fields before copying a command.");
+            if (sensitiveName.test(key) || privateValue(key) || privateValue(value))
+              throw Error("Remove sensitive fields or copy a template with placeholders.");
             return value;
           });
-          line += " --data-raw " + quote(init.body);
         }
-        const token = $("token").value.trim();
-        if (token && (line.includes(token) || init.body?.includes(token) || params.some(({input}) => input.value.includes(token))))
+        const writers = {curl, node: javascript, python};
+        const line = writers[$("client").value](url, init, selected.auth === "bearer");
+        if (privateValue(line) || (include && params.some(({input}) => privateValue(input.value))))
           throw Error("Keep the bearer token in its own field.");
-        if (selected.auth === "bearer") line += ' -H "Authorization: Bearer $' + tokenName + '"';
         return line;
       }
 
+      let exportRevision = 0;
+      function resetExport() {
+        exportRevision++;
+        $("include-values").checked = false;
+        $("snippet").hidden = true;
+        $("snippet").textContent = "";
+      }
+      $("request").addEventListener("input", event => {
+        const allowOnce = event.target === $("include-values") && event.target.checked;
+        resetExport();
+        $("include-values").checked = allowOnce;
+        feedback("");
+      });
+      $("client").onchange = () => {
+        $("copy").textContent = "Copy " + $("client").selectedOptions[0].text;
+      };
       $("copy").onclick = async () => {
         try {
-          const line = command();
+          const include = $("include-values").checked;
+          const line = command(include);
+          const format = $("client").selectedOptions[0].text;
+          resetExport();
+          const revision = exportRevision;
           try {
             await navigator.clipboard.writeText(line);
-            feedback("Copied curl command.");
+            if (revision === exportRevision) feedback("Copied " + format + (include ? " with request data." : " template. Replace the placeholders before running."));
           } catch {
-            feedback(line);
+            if (revision !== exportRevision) return;
+            $("snippet").textContent = line;
+            $("snippet").hidden = false;
+            feedback("Clipboard unavailable. Select the example to copy it.");
           }
         } catch (e) {
+          resetExport();
           feedback(e.message, true);
         }
       };
       $("reset").onclick = () => select(selected);
-      $("picker").onchange = () => select(operations.find((op) => op.id === $("picker").value));
-      $("filter").oninput = drawList;
+      $("picker").onchange = () => openOperation(operations.find(op => op.id === $("picker").value));
       window.addEventListener("pagehide", () => {
         if (selected) clearResponse();
+        clearHistory();
         $("token").value = "";
         for (const op of operations) delete op.key;
-        if ($("idempotency-key")) $("idempotency-key").value = "";
+        $("body").value = "";
+        for (const {input} of params) input.value = "";
+      });
+      window.addEventListener("pageshow", event => {
+        if (!event.persisted || !selected) return;
+        select(selected);
+        // A restored tab must never silently turn a retry into a new write.
+        if ($("idempotency-key")) {
+          delete selected.key;
+          $("idempotency-key").value = "";
+          feedback("Re-enter the original key to retry or choose New key for a separate command.");
+        }
       });
 
       // A Location is only a hint for an explicit GET in this contract. Never fetch the header URL.
@@ -925,19 +690,97 @@
         };
       }
 
+      // Store only route IDs and timing. Selecting a recent entry loads
+      // the documented template, never a request, key, URL or response.
+      const recent = [];
+      function clearHistory() {
+        recent.length = 0;
+        $("history-list").replaceChildren();
+        $("history").hidden = true;
+        $("history").open = false;
+      }
+      $("clear-history").onclick = clearHistory;
+      function remember(status, milliseconds) {
+        recent.unshift({id: selected.id, status, milliseconds});
+        if (recent.length > 12) recent.pop();
+        $("history-list").replaceChildren();
+        for (const entry of recent) {
+          const op = operations.find(item => item.id === entry.id);
+          const button = node("button", "");
+          button.type = "button";
+          button.append(badge(op), node("code", op.path), node("span", entry.status + " · " + entry.milliseconds + " ms", "meta"));
+          button.onclick = () => openOperation(op);
+          $("history-list").append(button);
+        }
+        $("history-count").textContent = recent.length;
+        $("history").hidden = false;
+      }
+
+      let preview;
+      function resetPreview() {
+        preview = null;
+        $("body-tools").hidden = $("output").hidden = true;
+        $("output").textContent = "";
+        $("view-mode").value = "pretty";
+      }
+      function showPreview() {
+        if (!preview) return;
+        const raw = $("view-mode").value === "raw";
+        if (!raw && preview.json) paintJSON($("output"), preview.pretty);
+        else $("output").textContent = raw ? preview.raw : preview.pretty;
+        $("output").classList.toggle("plain", raw);
+        $("output").hidden = false;
+      }
+      $("view-mode").onchange = showPreview;
+      // Format validated JSON by inserting whitespace between wire tokens.
+      // Re-encoding a parsed object would silently round large integer IDs.
+      function formatJSON(raw) {
+        let formatted = "", previous = "", depth = 0;
+        for (const [part] of raw.matchAll(/"(?:\\.|[^"\\])*"|[^\s{}\[\],:"]+|[{}\[\],:]/g)) {
+          const close = part === "]" || part === "}";
+          const opened = previous === "[" || previous === "{";
+          if (close) depth--;
+          if (previous === "," || opened !== close) formatted += "\n" + "  ".repeat(depth);
+          if (previous === ":") formatted += " ";
+          formatted += part;
+          if (part === "[" || part === "{") depth++;
+          if (depth > 48 || formatted.length > 1024 * 1024) return raw;
+          previous = part;
+        }
+        return formatted;
+      }
+      function present(body, redact, reads) {
+        if (!body.raw) return;
+        let parsed, pretty = body.raw;
+        if (!body.limited) {
+          try {
+            parsed = JSON.parse(body.raw);
+            // Large documents are still inspectable as the original text.
+            if (body.size <= 128 * 1024) pretty = formatJSON(body.raw);
+          } catch {}
+        }
+        preview = {raw: redact(body.raw), pretty: redact(pretty), json: parsed !== undefined};
+        const size = body.limited ? "Over 1 MiB" : body.size.toLocaleString() + " bytes";
+        $("body-size").textContent = size + (reads > 1 ? " · " + reads + " reads" : "");
+        $("body-tools").hidden = false;
+        $("view-mode").hidden = pretty === body.raw;
+        showPreview();
+        return parsed;
+      }
+
       // Streaming avoids holding an unbounded response in the developer's tab.
       async function responseText(response) {
-        if (!response.body) return "";
+        if (!response.body) return {raw: "", size: 0};
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let size = 0, text = "";
         while (true) {
           const { value, done } = await reader.read();
-          if (done) return text + decoder.decode();
+          if (done) return {raw: text + decoder.decode(), size};
           size += value.byteLength;
           if (size > 1024 * 1024) {
             await reader.cancel();
-            return "Response exceeds the 1 MiB preview limit.";
+            return {raw: "Response exceeds the 1 MiB preview limit.", size, limited: true};
           }
           text += decoder.decode(value, {stream: true});
         }
@@ -955,12 +798,14 @@
       // Stop on any other status. A write is never replayed.
       async function send(url, init, signal, following) {
         const waits = [100, 200, 400, 800, 1200, 1800];
+        let reads = 0;
         while (true) {
           const response = await fetch(url, { ...init, signal, cache: "no-store" });
-          const raw = await responseText(response);
+          const body = await responseText(response);
+          reads++;
           signal.throwIfAborted();
           if (!following || init.method !== "GET" || !pendingReceipt(response) || !waits.length)
-            return {response, raw};
+            return {response, body, reads};
           $("status").textContent = "Waiting for receipt…";
           await new Promise(resolve => setTimeout(resolve, waits.shift()));
           signal.throwIfAborted();
@@ -1013,6 +858,7 @@
         }
       }
 
+      $("cancel").onclick = () => controller?.abort("stopped");
       $("request").onsubmit = async (event) => {
         event.preventDefault();
         checkReceiptID();
@@ -1039,38 +885,37 @@
           $("follow").hidden = true;
           $("status").className = "status";
           $("status").textContent = "Sending…";
-          $("output").hidden = true;
+          resetPreview();
+          resetExport();
           $("headers").textContent = "";
           const start = performance.now();
-          let response, raw;
+          let response, body, reads;
           try {
-            ({response, raw} = await send(url, init, pending.signal, following));
+            ({response, body, reads} = await send(url, init, pending.signal, following));
           } finally {
             clearTimeout(timer);
           }
           if (pending !== controller) return;
-          const redact = text => token ? text.replaceAll(token, "[redacted]") : text;
+          const enteredToken = $("token").value.trim();
+          const redact = text => {
+            if (token) text = text.replaceAll(token, "[redacted]");
+            return enteredToken ? text.replaceAll(enteredToken, "[redacted]") : text;
+          };
+          const elapsed = Math.round(performance.now() - start);
+          remember(response.status, elapsed);
           $("status").className = response.status === 202 ? "status" : response.ok ? "good" : "error";
           $("status").textContent = response.status + " " + redact(response.statusText) +
-            " · " + Math.round(performance.now() - start) + " ms";
+            " · " + elapsed + " ms";
           const lines = [];
-          for (const key of ["X-Request-ID", "Location", "ETag", "Hatch-Event", "Hatch-Submission-ID", "Idempotency-Replayed"])
+          for (const key of ["X-Request-ID", "Location", "ETag", "Hatch-Event", "Hatch-Submission-ID", "Idempotency-Replayed", "Retry-After"])
             if (response.headers.has(key)) lines.push(key + " " + redact(response.headers.get(key)));
           $("headers").replaceChildren(...lines.map(text => node("span", text)));
-          if (!lines.length && !raw) $("headers").textContent = "No content";
-          let saved;
-          if (raw) {
-            try {
-              saved = JSON.parse(raw);
-              raw = JSON.stringify(saved, null, 2);
-            } catch {}
-            $("output").textContent = redact(raw);
-            $("output").hidden = false;
-          }
+          if (!lines.length && !body.raw) $("headers").textContent = "No content";
+          const saved = present(body, redact, reads);
           const replayed = response.headers.get("Idempotency-Replayed")?.toLowerCase() === "true";
           deliveryStatus(following, response, saved, replayed);
           const link = response.headers.get("Location");
-          if (response.ok && link && (!token || !link.includes(token))) {
+          if (response.ok && link && redact(link) === link) {
             const submissionID = response.headers.get("Hatch-Submission-ID") ||
               (replayed ? null : response.headers.get("X-Request-ID"));
             offerFollow(link, submissionID);
@@ -1078,7 +923,8 @@
         } catch (e) {
           if (pending && pending !== controller) return;
           $("status").textContent = "";
-          const message = e.name === "AbortError" ? "Request timed out." : e.message;
+          const message = pending?.signal.reason === "stopped" ? "Stopped waiting. The server may still finish this request." :
+            e.name === "AbortError" ? "Request timed out." : e.message;
           const hint = pending && $("idempotency-key") ? " Retry the same request with the same key." : "";
           feedback(message + hint, true);
         } finally {
@@ -1104,6 +950,7 @@
           if (!response.ok) throw Error("OpenAPI unavailable (HTTP " + response.status + ").");
           spec = await response.json();
           readOperations();
+          $("version").textContent = "OpenAPI " + spec.openapi + (spec.info?.version ? " · v" + spec.info.version : "");
           if (!$("project").textContent) $("project").textContent = spec.info?.title || "Service";
           $("filter").value = "";
           $("token").value = "";
@@ -1111,12 +958,14 @@
             op.tag === "APIInfo" ? 4 : op.tag === "Probes" ? 3 : op.method === "POST" ? 0 : op.id === "putKey" ? 1 : 2;
           operations.sort((a, b) => rank(a) - rank(b));
           if (!operations.length) throw Error("No operations found.");
-          for (const op of operations) $("picker").add(new Option(op.method + " " + op.path, op.id));
+          for (const method of new Set(operations.map(op => op.method))) $("kind").add(new Option(method, method));
+          enableSearch($("routes"), drawList);
           $("loader").hidden = true;
           const fromHash = () => {
             const op = operations.find(item => encodeURIComponent(item.id) === location.hash.slice(1));
-            $("filter").value = "";
+            $("filter").value = $("kind").value = "";
             select(op || operations[0]);
+            selected.button?.scrollIntoView({block: "nearest"});
           };
           window.addEventListener("hashchange", fromHash);
           fromHash();
