@@ -1,0 +1,21 @@
+{
+  "name": "apiweaver-banner",
+  "description": "Reproducible 3D source for the APIWeaver banner",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node render.mjs serve",
+    "test": "node --test model.test.mjs",
+    "preview": "node render.mjs preview",
+    "render": "node render.mjs render",
+    "model": "node render.mjs model",
+    "verify": "node verify.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.66.0",
+    "three": "0.180.0"
+  }
+}

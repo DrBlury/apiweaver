@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>APIWeaver · Trefoil</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0f0d17;
+        display: grid;
+        min-height: 100dvh;
+        place-items: center;
+      }
+      canvas {
+        display: block;
+        width: min(100vw, 250dvh);
+        height: auto;
+      }
+      output {
+        color: #e6daf7;
+        font: 16px system-ui;
+        padding: 1.5rem;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/vendor/three.module.js",
+          "three/addons/exporters/GLTFExporter.js": "/vendor/GLTFExporter.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <canvas
+      id="banner"
+      role="img"
+      aria-label="APIWeaver. Studio lights move across a silver and violet knot."
+    ></canvas>
+    <script type="module">
+      try {
+        if (new URLSearchParams(location.search).has("model")) {
+          const { exportKnot } = await import("./export.mjs");
+          window.exportKnot = exportKnot;
+          window.renderReady = true;
+        } else {
+          await import("./scene.mjs");
+        }
+      } catch (error) {
+        const message = document.createElement("output");
+        message.textContent = error.message;
+        document.querySelector("canvas").replaceWith(message);
+        window.renderError = error.message;
+      }
+    </script>
+  </body>
+</html>

@@ -1,4 +1,9 @@
-# ![APIWeaver](assets/banner.jpg)
+<h1 align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/banner.jpg">
+    <img src="assets/banner.gif" width="100%" alt="APIWeaver · Studio light moves across a silver and violet ribbon knot">
+  </picture>
+</h1>
 
 [![Service CI](https://github.com/DrBlury/apiweaver/actions/workflows/ci.yml/badge.svg)](https://github.com/DrBlury/apiweaver/actions/workflows/ci.yml) [![Go reference](https://pkg.go.dev/badge/github.com/drblury/apiweaver.svg)](https://pkg.go.dev/github.com/drblury/apiweaver) [![License](https://img.shields.io/github/license/DrBlury/apiweaver)](LICENSE)
 
@@ -110,11 +115,11 @@ For asynchronous commands, [declare the receipt route](info/README.md#retry-a-co
 
 ## Upgrading from v0.2.3
 
-- Go’s standard JSON implementation replaces Sonic. HTTP decoding limits input to one MiB and a single document by default. Set matching `WithBodyLimit` and `WithMaxBodyBytes` values for larger payloads. Strict media types and unknown-field checks are opt-in.
+- Go’s standard JSON implementation replaces Sonic. HTTP decoding limits input to one MiB and a single document by default. Set matching `WithBodyLimit` and `WithMaxBodyBytes` values for larger payloads. For documented JSON request bodies, the router rejects invalid UTF-8 and duplicate object keys before the handler runs. Strict media types and unknown-field checks on standalone decoders are opt-in.
 - OpenAPI operations declaring security require an authenticator. Choose `WithBearerToken` for a shared service token or `WithAuthenticationFunc` for your own security scheme. Mark public operations `security: []`.
 - CORS preflight runs ahead of validation. List the origins, methods and headers your frontend uses. Credentialed requests require explicit origins.
 - Unexpected server errors use generic detail. Use `WithErrorReporter` for private diagnostics and `PublicError` for deliberate client messages. Existing callers returning raw 4xx errors should ensure those strings are safe to display.
 - OpenAPI and AsyncAPI providers must return UTF-8 JSON objects. Convert YAML before serving it. The default HTTP probe uses a two-second timeout and stops at redirects. A custom client keeps its configured policy.
 - APIWeaver assigns request IDs by default. Only enable `WithTrustedRequestIDs` behind a trusted proxy that replaces client-provided IDs.
 
-[Development guide](CONTRIBUTING.md) · [MIT license](LICENSE) · [Hatch explorer attribution](info/assets/HATCH-LICENSE.txt)
+[Development guide](CONTRIBUTING.md) · [Render the animated knot](tools/banner) · [MIT license](LICENSE) · [Hatch explorer attribution](info/assets/HATCH-LICENSE.txt)
