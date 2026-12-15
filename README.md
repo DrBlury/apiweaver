@@ -47,7 +47,7 @@ Go records a concrete module version in `go.mod`. Commit it with `go.sum`. Use t
 | [responder](responder/README.md) | Decode one JSON document and separate a public problem from its private cause. |
 | [info](info/README.md) | Mount health, readiness, version and API documents, including two offline explorers. |
 | [probe](probe/README.md) | Check independent dependencies in parallel within a deadline. |
-| [jsonutil](jsonutil) | Use small wrappers around Go’s `encoding/json`. |
+| [jsonutil](jsonutil) | Use `jsonutil.ValidDocument` to check fixtures for duplicate keys and invalid UTF-8 before decoding. |
 
 ### Start with one handler
 

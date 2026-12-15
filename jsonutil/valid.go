@@ -1,4 +1,4 @@
-package router
+package jsonutil
 
 import (
 	"bytes"
@@ -6,7 +6,12 @@ import (
 	"unicode/utf8"
 )
 
-func validJSONDocument(data []byte) bool {
+// ValidDocument checks that data is one UTF-8 JSON value with unique object
+// member names, using the same rules as documented JSON routes. It compares
+// decoded names within each object, so "id" and "\u0069d" are duplicates.
+// Apply a size limit before reading untrusted data and validate your schema
+// separately. Unmarshal and Decode retain their encoding/json behavior.
+func ValidDocument(data []byte) bool {
 	// json.Valid guarantees a single document, bounded nesting, balanced
 	// delimiters and complete strings. Check UTF-8 too, since decoding
 	// otherwise silently replaces invalid bytes.

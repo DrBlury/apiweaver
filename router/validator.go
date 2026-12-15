@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/drblury/apiweaver/jsonutil"
 	"github.com/drblury/apiweaver/responder"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -122,7 +123,7 @@ func validateDocument(input *openapi3filter.RequestValidationInput) error {
 	if hasBody && len(r.Header.Values("Content-Type")) > 1 {
 		return errors.New("expected one request content type")
 	}
-	if data.Len() > 0 && (!responder.IsJSON(contentType) || !validJSONDocument(data.Bytes())) {
+	if data.Len() > 0 && (!responder.IsJSON(contentType) || !jsonutil.ValidDocument(data.Bytes())) {
 		return errors.New("expected one JSON document with distinct object members")
 	}
 	return nil
