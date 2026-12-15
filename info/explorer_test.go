@@ -1,0 +1,63 @@
+package info
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestOfflineOpenAPI(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		option   InfoOption
+		brand    string
+		variable string
+	}{
+		{"standalone", WithOfflineOpenAPI(), "APIWeaver", "$API_TOKEN"},
+		{"Hatch", WithHatchExplorer("dispatch"), "dispatch", "$HATCH_API_TOKEN"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewInfoHandler(tc.option, WithBaseURL("/dispatch/"))
+			rec := serve(http.HandlerFunc(h.GetOpenAPIHTML), http.MethodGet, "/info/openapi.html")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("unexpected page response %d %s", rec.Code, rec.Body)
+			}
+			body := rec.Body.String()
+			for _, want := range []string{
+				tc.brand, tc.variable, `data-base="/dispatch"`, `id="token"`, `type="password"`, `id="copy"`, `id="follow"`,
+				"X-Request-ID", "MIT License", "Copyright (c) 2025 Protoflow CLI Contributors", "same-origin", `redirect: "error"`,
+			} {
+				if !strings.Contains(body, want) {
+					t.Errorf("missing %q", want)
+				}
+			}
+			for _, unwanted := range []string{"https://", "http://", "localStorage", "sessionStorage", "innerHTML", `<script src=`, `id="events-link"`} {
+				if strings.Contains(body, unwanted) {
+					t.Errorf("unexpected %q", unwanted)
+				}
+			}
+		})
+	}
+}
+
+func TestOfflineExplorerLinksAndMarkup(t *testing.T) {
+	mux := http.NewServeMux()
+	NewInfoHandler(
+		WithHatchExplorer(`</title><script>window.injected=true</script>`),
+		WithOfflineAsyncAPI(),
+		WithSwaggerProvider(func() ([]byte, error) { return []byte(`{"openapi":"3.1.0"}`), nil }),
+		WithAsyncAPIProvider(func() ([]byte, error) { return []byte(`{"asyncapi":"3.0.0"}`), nil }),
+	).Register(mux)
+	for path, id := range map[string]string{
+		"/info/openapi.html":  "events-link",
+		"/info/asyncapi.html": "http-link",
+	} {
+		rec := serve(mux, http.MethodGet, path)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="`+id+`"`) {
+			t.Errorf("missing cross-link %s in %s", id, path)
+		}
+		if strings.Contains(rec.Body.String(), "<script>window.injected") {
+			t.Errorf("unescaped project name in %s", path)
+		}
+	}
+}

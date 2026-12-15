@@ -1,9 +1,34 @@
 package info
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"html/template"
 	"net/http"
+	"time"
+	"unicode/utf8"
 )
+
+// Register mounts the standard GET and HEAD endpoints on mux. Both JSON and
+// HTML documentation routes are added only for specs with a configured provider.
+// Register once on a given mux. Use individual methods for custom paths or auth.
+func (ih *InfoHandler) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /healthz", ih.GetHealthz)
+	mux.HandleFunc("GET /readyz", ih.GetReadyz)
+	mux.HandleFunc("GET /info/status", ih.GetStatus)
+	mux.HandleFunc("GET /info/version", ih.GetVersion)
+	if ih.swaggerProvider != nil {
+		mux.HandleFunc("GET /info/openapi.json", ih.GetOpenAPIJSON)
+		mux.HandleFunc("GET /info/openapi.html", ih.GetOpenAPIHTML)
+	}
+	if ih.asyncapiProvider != nil {
+		mux.HandleFunc("GET /info/asyncapi.json", ih.GetAsyncAPIJSON)
+		mux.HandleFunc("GET /info/asyncapi.html", ih.GetAsyncAPIHTML)
+	}
+}
 
 // GetStatus returns a simple health payload that can be used for lightweight diagnostics.
 func (ih *InfoHandler) GetStatus(w http.ResponseWriter, r *http.Request) {
@@ -30,6 +55,7 @@ func (ih *InfoHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
 
 // GetVersion returns the structure provided by the configured InfoProvider.
 func (ih *InfoHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	payload := ih.infoProvider()
 	if payload == nil {
 		payload = map[string]string{}
@@ -37,82 +63,69 @@ func (ih *InfoHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 	ih.RespondWithJSON(w, r, http.StatusOK, payload)
 }
 
-// GetOpenAPIJSON streams the configured OpenAPI JSON document to the caller.
+// GetOpenAPIJSON serves the configured OpenAPI JSON document.
 func (ih *InfoHandler) GetOpenAPIJSON(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-
-	bytes, err := ih.swaggerProvider()
-	if err != nil {
-		ih.HandleAPIError(w, r, http.StatusInternalServerError, err, "failed to load swagger spec")
-		return
-	}
-
-	if _, err = w.Write(bytes); err != nil {
-		ih.HandleAPIError(w, r, http.StatusInternalServerError, err, "failed to write swagger response")
-		return
-	}
+	ih.serveDocument(w, r, "OpenAPI", ih.swaggerProvider)
 }
 
-// GetOpenAPIHTML renders an embedded Stoplight viewer that fetches the OpenAPI document from the JSON endpoint.
+// GetOpenAPIHTML renders the selected OpenAPI viewer.
 func (ih *InfoHandler) GetOpenAPIHTML(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html")
+	ih.serveViewer(w, r, ih.openapiTemplate, ih.dataProvider)
+}
 
-	if ih.openapiTemplate == nil {
-		err := errors.New("openapi template not configured")
-		ih.HandleAPIError(w, r, http.StatusInternalServerError, err, "failed to render openapi template")
+// GetAsyncAPIJSON serves the configured AsyncAPI JSON document.
+func (ih *InfoHandler) GetAsyncAPIJSON(w http.ResponseWriter, r *http.Request) {
+	ih.serveDocument(w, r, "AsyncAPI", ih.asyncapiProvider)
+}
+
+// GetAsyncAPIHTML renders the selected AsyncAPI viewer.
+func (ih *InfoHandler) GetAsyncAPIHTML(w http.ResponseWriter, r *http.Request) {
+	ih.serveViewer(w, r, ih.asyncapiTemplate, ih.asyncapiDataProvider)
+}
+
+func (ih *InfoHandler) serveDocument(w http.ResponseWriter, r *http.Request, kind string, load func() ([]byte, error)) {
+	if load == nil {
+		ih.HandleInternalServerError(w, r, fmt.Errorf("%s provider not configured", kind))
 		return
 	}
+	raw, err := load()
+	if err != nil {
+		ih.HandleInternalServerError(w, r, err, "failed to load "+kind+" spec")
+		return
+	}
+	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) || !utf8.Valid(raw) || !json.Valid(raw) {
+		ih.HandleInternalServerError(w, r, fmt.Errorf("%s provider must return a JSON object", kind))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(raw)))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(raw))
+}
 
+func (ih *InfoHandler) serveViewer(w http.ResponseWriter, r *http.Request, view *template.Template, dataFor func(*http.Request, string) any) {
+	if view == nil {
+		ih.HandleInternalServerError(w, r, errors.New("documentation template not configured"))
+		return
+	}
 	var data any
-	if ih.dataProvider != nil {
-		data = ih.dataProvider(r, ih.baseURL)
+	if dataFor != nil {
+		data = dataFor(r, ih.baseURL)
 	}
 	if data == nil {
 		data = defaultTemplateDataProvider(r, ih.baseURL)
 	}
 
-	if err := ih.openapiTemplate.Execute(w, data); err != nil {
-		ih.HandleAPIError(w, r, http.StatusInternalServerError, err, "failed to render openapi template")
+	// Execution can fail after partial output. Commit only a complete page.
+	var page bytes.Buffer
+	if err := view.Execute(&page, data); err != nil {
+		ih.HandleInternalServerError(w, r, err, "failed to render documentation")
 		return
 	}
-}
-
-// GetAsyncAPIJSON streams the configured AsyncAPI JSON document to the caller.
-func (ih *InfoHandler) GetAsyncAPIJSON(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-
-	bytes, err := ih.asyncapiProvider()
-	if err != nil {
-		ih.HandleAPIError(w, r, http.StatusInternalServerError, err, "failed to load asyncapi spec")
-		return
-	}
-
-	if _, err = w.Write(bytes); err != nil {
-		ih.HandleAPIError(w, r, http.StatusInternalServerError, err, "failed to write asyncapi response")
-		return
-	}
-}
-
-// GetAsyncAPIHTML renders an embedded AsyncAPI React Component viewer that fetches the AsyncAPI document from the JSON endpoint.
-func (ih *InfoHandler) GetAsyncAPIHTML(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html")
-
-	if ih.asyncapiTemplate == nil {
-		err := errors.New("asyncapi template not configured")
-		ih.HandleAPIError(w, r, http.StatusInternalServerError, err, "failed to render asyncapi template")
-		return
-	}
-
-	var data any
-	if ih.asyncapiDataProvider != nil {
-		data = ih.asyncapiDataProvider(r, ih.baseURL)
-	}
-	if data == nil {
-		data = defaultAsyncAPITemplateDataProvider(r, ih.baseURL)
-	}
-
-	if err := ih.asyncapiTemplate.Execute(w, data); err != nil {
-		ih.HandleAPIError(w, r, http.StatusInternalServerError, err, "failed to render asyncapi template")
-		return
-	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(page.Bytes()))
 }

@@ -1,9 +1,9 @@
 package info
 
 import (
-	"errors"
 	"html/template"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/drblury/apiweaver/probe"
@@ -20,9 +20,8 @@ type InfoProvider func() any
 // generated at build time.
 type SwaggerProvider func() ([]byte, error)
 
-// AsyncAPIProvider returns the raw AsyncAPI document that should be rendered by
-// the AsyncAPI documentation endpoints. It is commonly backed by an embedded
-// JSON or YAML file generated at build time.
+// AsyncAPIProvider returns a JSON object for the AsyncAPI documentation
+// endpoints. Convert YAML to JSON before returning the document.
 type AsyncAPIProvider func() ([]byte, error)
 
 // InfoOption follows the functional options pattern used by NewInfoHandler to
@@ -59,7 +58,6 @@ type InfoHandler struct {
 	probeTimeout         time.Duration
 	livenessChecks       []ProbeFunc
 	readinessChecks      []ProbeFunc
-	uiType               UIType
 }
 
 // NewInfoHandler constructs an InfoHandler with sensible defaults. Callers can
@@ -71,18 +69,11 @@ func NewInfoHandler(opts ...InfoOption) *InfoHandler {
 		infoProvider: func() any {
 			return map[string]string{}
 		},
-		swaggerProvider: func() ([]byte, error) {
-			return nil, errors.New("api swagger provider not configured")
-		},
-		openapiTemplate: defaultOpenAPITemplate,
-		dataProvider:    defaultTemplateDataProvider,
-		asyncapiProvider: func() ([]byte, error) {
-			return nil, errors.New("asyncapi provider not configured")
-		},
+		openapiTemplate:      defaultOpenAPITemplate,
+		dataProvider:         defaultTemplateDataProvider,
 		asyncapiTemplate:     defaultAsyncAPITemplate,
-		asyncapiDataProvider: defaultAsyncAPITemplateDataProvider,
+		asyncapiDataProvider: defaultTemplateDataProvider,
 		probeTimeout:         defaultProbeTimeout,
-		uiType:               UIStoplight,
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -103,10 +94,10 @@ func WithInfoResponder(responder *responder.Responder) InfoOption {
 }
 
 // WithBaseURL sets the URL prefix that will be injected into the rendered
-// documentation template.
+// documentation template. It does not change the routes installed by Register.
 func WithBaseURL(baseURL string) InfoOption {
 	return func(ih *InfoHandler) {
-		ih.baseURL = baseURL
+		ih.baseURL = strings.TrimRight(baseURL, "/")
 	}
 }
 
@@ -151,7 +142,8 @@ func WithOpenAPITemplateData(provider TemplateDataProvider) InfoOption {
 	}
 }
 
-// WithProbeTimeout adjusts the maximum duration allowed for probe checks.
+// WithProbeTimeout sets the total time budget for a liveness or readiness
+// request. An earlier client deadline takes precedence. The default is 2s.
 func WithProbeTimeout(timeout time.Duration) InfoOption {
 	return func(ih *InfoHandler) {
 		if timeout > 0 {
@@ -160,19 +152,19 @@ func WithProbeTimeout(timeout time.Duration) InfoOption {
 	}
 }
 
-// WithLivenessChecks replaces the default liveness checks with the supplied
-// functions.
+// WithLivenessChecks replaces the liveness checks. They run in sequence until
+// the first failure. Keep dependency checks in WithReadinessChecks.
 func WithLivenessChecks(checks ...ProbeFunc) InfoOption {
 	return func(ih *InfoHandler) {
-		ih.livenessChecks = filterProbes(checks)
+		ih.livenessChecks = boundedChecks(checks)
 	}
 }
 
-// WithReadinessChecks replaces the default readiness checks with the supplied
-// functions.
+// WithReadinessChecks replaces the readiness checks. They run in sequence
+// until the first failure. Use probe.Parallel to group independent checks.
 func WithReadinessChecks(checks ...ProbeFunc) InfoOption {
 	return func(ih *InfoHandler) {
-		ih.readinessChecks = filterProbes(checks)
+		ih.readinessChecks = boundedChecks(checks)
 	}
 }
 
@@ -180,7 +172,6 @@ func WithReadinessChecks(checks ...ProbeFunc) InfoOption {
 // UIStoplight (default), UIScalar, UISwaggerUI, and UIRedoc.
 func WithUIType(uiType UIType) InfoOption {
 	return func(ih *InfoHandler) {
-		ih.uiType = uiType
 		switch uiType {
 		case UIScalar:
 			ih.openapiTemplate = templateScalar
@@ -188,10 +179,36 @@ func WithUIType(uiType UIType) InfoOption {
 			ih.openapiTemplate = templateSwaggerUI
 		case UIRedoc:
 			ih.openapiTemplate = templateRedoc
-		case UIStoplight:
-			ih.openapiTemplate = templateStoplight
 		default:
 			ih.openapiTemplate = templateStoplight
+		}
+	}
+}
+
+// WithOfflineOpenAPI selects the self-contained OpenAPI 3 explorer. Its
+// requests stay under the same-origin base URL. A documented HTTP bearer
+// scheme enables an in-memory token field and $API_TOKEN in curl examples.
+func WithOfflineOpenAPI() InfoOption {
+	return withExplorer("", false)
+}
+
+// WithHatchExplorer selects the offline OpenAPI explorer with a project
+// name, Hatch branding and the $HATCH_API_TOKEN environment variable hint.
+func WithHatchExplorer(projectName string) InfoOption {
+	return withExplorer(projectName, true)
+}
+
+func withExplorer(projectName string, hatch bool) InfoOption {
+	return func(ih *InfoHandler) {
+		ih.openapiTemplate = templateOpenAPIOffline
+		ih.dataProvider = func(_ *http.Request, baseURL string) any {
+			return map[string]any{
+				"BaseURL":     baseURL,
+				"ProjectName": projectName,
+				"Hatch":       hatch,
+				"HasAsyncAPI": ih.asyncapiProvider != nil,
+				"License":     hatchLicense,
+			}
 		}
 	}
 }
@@ -202,6 +219,20 @@ func WithAsyncAPIProvider(provider AsyncAPIProvider) InfoOption {
 	return func(ih *InfoHandler) {
 		if provider != nil {
 			ih.asyncapiProvider = provider
+		}
+	}
+}
+
+// WithOfflineAsyncAPI selects a self-contained viewer for AsyncAPI 2 and 3.
+// Its only network request loads the same-origin AsyncAPI JSON document.
+func WithOfflineAsyncAPI() InfoOption {
+	return func(ih *InfoHandler) {
+		ih.asyncapiTemplate = templateAsyncAPIOffline
+		ih.asyncapiDataProvider = func(_ *http.Request, baseURL string) any {
+			return map[string]any{
+				"BaseURL":    baseURL,
+				"HasOpenAPI": ih.swaggerProvider != nil,
+			}
 		}
 	}
 }
@@ -227,19 +258,17 @@ func WithAsyncAPITemplateData(provider AsyncAPITemplateDataProvider) InfoOption 
 	}
 }
 
-// AsyncAPISpecURL returns the URL path where the AsyncAPI JSON spec is served.
-// This helper can be used to construct links to the AsyncAPI documentation.
+// OpenAPISpecURL returns the OpenAPI JSON endpoint under the given prefix.
+func OpenAPISpecURL(baseURL string) string {
+	return strings.TrimRight(baseURL, "/") + "/info/openapi.json"
+}
+
+// AsyncAPISpecURL returns the AsyncAPI JSON endpoint under the given prefix.
 func AsyncAPISpecURL(baseURL string) string {
-	return baseURL + "/info/asyncapi.json"
+	return strings.TrimRight(baseURL, "/") + "/info/asyncapi.json"
 }
 
 func defaultTemplateDataProvider(_ *http.Request, baseURL string) any {
-	return map[string]any{
-		"BaseURL": baseURL,
-	}
-}
-
-func defaultAsyncAPITemplateDataProvider(_ *http.Request, baseURL string) any {
 	return map[string]any{
 		"BaseURL": baseURL,
 	}

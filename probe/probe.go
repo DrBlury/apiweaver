@@ -34,11 +34,13 @@ func NewPingProbe(name string, fn PingFunc) Func {
 			return nilComponentError(name, "ping function")
 		}
 		ctx = contextOrBackground(ctx)
-
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := fn(ctx); err != nil {
 			return fmt.Errorf("%s probe failed: %w", name, err)
 		}
-		return nil
+		return ctx.Err()
 	}
 }
 
@@ -50,62 +52,48 @@ type MongoPinger interface {
 // NewMongoPingProbe creates a Func that pings MongoDB using the provided client.
 // If readPref is nil it defaults to readpref.Primary.
 func NewMongoPingProbe(client MongoPinger, readPref *readpref.ReadPref) Func {
-	return func(ctx context.Context) error {
-		if client == nil {
-			return errors.New("mongo probe: client is nil")
-		}
-
-		ctx = contextOrBackground(ctx)
-
-		rp := readPref
-		if rp == nil {
-			rp = readpref.Primary()
-		}
-
-		if err := client.Ping(ctx, rp); err != nil {
-			return fmt.Errorf("mongo probe failed: %w", err)
-		}
-		return nil
+	if client == nil {
+		return func(context.Context) error { return errors.New("mongo probe: client is nil") }
 	}
+	if readPref == nil {
+		readPref = readpref.Primary()
+	}
+	return NewPingProbe("mongo", func(ctx context.Context) error {
+		return client.Ping(ctx, readPref)
+	})
 }
 
 // NewDBPingProbe creates a Func that pings databases such as PostgreSQL using the provided client.
 func NewDBPingProbe(name string, db DBPinger) Func {
-	return func(ctx context.Context) error {
-		if db == nil {
-			return nilComponentError(name, "db client")
-		}
-		ctx = contextOrBackground(ctx)
-
-		if err := db.PingContext(ctx); err != nil {
-			return fmt.Errorf("%s probe failed: %w", name, err)
-		}
-		return nil
+	if db == nil {
+		return func(context.Context) error { return nilComponentError(name, "db client") }
 	}
+	return NewPingProbe(name, db.PingContext)
 }
 
 // NewHTTPProbe creates a Func that performs an HTTP request against the supplied endpoint.
-// The probe succeeds when the response status code is within the 2xx range.
+// The probe accepts 2xx by default. A nil client uses a two-second timeout and
+// does not follow redirects. Custom clients retain their own policies.
 func NewHTTPProbe(name, method, target string, client HTTPDoer, opts ...HTTPProbeOption) Func {
+	cfg := buildHTTPProbeConfig(client, opts...)
+	trimmedTarget := strings.TrimSpace(target)
+	verb := strings.ToUpper(strings.TrimSpace(method))
+	if verb == "" {
+		verb = http.MethodGet
+	}
 	return func(ctx context.Context) error {
-		trimmedTarget := strings.TrimSpace(target)
 		if trimmedTarget == "" {
 			return fmt.Errorf("%s probe: target URL is required", name)
 		}
 
-		verb := strings.ToUpper(strings.TrimSpace(method))
-		if verb == "" {
-			verb = http.MethodGet
-		}
-
 		ctx = contextOrBackground(ctx)
-
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		req, err := http.NewRequestWithContext(ctx, verb, trimmedTarget, nil)
 		if err != nil {
 			return fmt.Errorf("%s probe: failed to build request: %w", name, err)
 		}
-
-		cfg := buildHTTPProbeConfig(client, opts...)
 
 		if err := cfg.applyMutators(req); err != nil {
 			return fmt.Errorf("%s probe: request mutation failed: %w", name, err)
@@ -115,17 +103,22 @@ func NewHTTPProbe(name, method, target string, client HTTPDoer, opts ...HTTPProb
 		if err != nil {
 			return fmt.Errorf("%s probe request failed: %w", name, err)
 		}
+		if resp == nil || resp.Body == nil {
+			return fmt.Errorf("%s probe: missing HTTP response or body", name)
+		}
 		defer resp.Body.Close()
-
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := cfg.validateResponse(resp); err != nil {
 			return fmt.Errorf("%s probe: %w", name, err)
 		}
 
 		if cfg.drainResponse {
-			if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+			if _, err := io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10)); err != nil {
 				return fmt.Errorf("%s probe: failed to drain response body: %w", name, err)
 			}
 		}
-		return nil
+		return ctx.Err()
 	}
 }

@@ -1,54 +1,58 @@
----
-version: 3
+version: "3"
 
 tasks:
-  ci:
-    desc: "Run the full GitHub Actions workflow locally"
-    summary: |
-      Uses nektos/act to execute every job defined in the repository workflows for a quick pre-flight CI check.
+  default:
+    desc: List development commands
     cmds:
-      - echo "Running all GitHub Actions locally via act"
-      - act | grep -v '::'
-
-  act-test:
-    desc: "Run a specific GitHub Actions job via act"
-    summary: |
-      Executes a single workflow job locally. Pass JOB=<name> when invoking.
-    cmds:
-      - echo "Running GitHub Action job '${JOB}' locally"
-      - act --job ${JOB} | grep -v '::'
-
-  lint-go:
-    desc: "Lint the Go sources with golangci-lint"
-    deps:
-      - gen-buf
-    summary: |
-      Builds a Go {{.src_dir}} workspace inside a Go 1.25 container, installs golangci-lint v2.6.2 with the same toolchain, and executes the linter so the binary matches the module's target version.
+      - task --list
+  check:
+    desc: Verify formatting, module integrity, vet, race tests and builds
     cmds:
       - |
-        set -euo pipefail
-        echo "Linting Go sources under {{.src_dir}} with Go 1.25"
-        docker run --rm -v "$(pwd)/{{.src_dir}}:/workspace" -w /workspace golang:1.25.1 bash -c '
-          set -euo pipefail
-          export PATH=$PATH:/usr/local/go/bin
-          mkdir -p /tmp/bin
-          GOBIN=/tmp/bin go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.6.2
-          export PATH="/tmp/bin:$PATH"
-          golangci-lint run ./...
-        '
-
+        files="$(gofmt -l .)"
+        if [ -n "$files" ]; then
+          echo "$files"
+          exit 1
+        fi
+      - go mod tidy -diff
+      - go mod verify
+      - go vet ./...
+      - task: test
+      - go build -mod=readonly ./...
+  test:
+    desc: Run examples, HTTP integration tests and package tests under the race detector
+    cmds:
+      - go test -race -count=1 -timeout=5m -cover ./...
+  example:
+    desc: Run the quote calculator on loopback port 8080
+    cmds:
+      - go run ./examples/quotes
+  lint-go:
+    desc: Use golangci-lint v2.11.3 from PATH or compile it into a temporary directory
+    cmds:
+      - |
+        set -eu
+        if command -v golangci-lint >/dev/null && golangci-lint version | grep -q 'version 2\.11\.3 '; then
+          golangci-lint run --timeout=5m ./...
+        else
+          go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.3 run --timeout=5m ./...
+        fi
+  ci:
+    desc: Run local checks and lint
+    cmds:
+      - task: check
+      - task: lint-go
+  act-test:
+    desc: Replay a workflow job with act (JOB=test or JOB=lint)
+    vars:
+      JOB: '{{default "test" .JOB}}'
+    cmds:
+      - act --job {{.JOB | shellQuote}}
   scc:
-    desc: "Show source code statistics using scc"
-    summary: |
-      Provides a language-level breakdown of the repository.
+    desc: Show source statistics using scc
     cmds:
-      - echo "Gathering source code statistics"
-      - docker run --rm -it -v "$PWD:/pwd" ghcr.io/lhoupert/scc:master scc /pwd
-
+      - scc .
   git:web:
-    desc: "Open the configured git remote in a browser"
-    summary: |
-      Invokes scripts/git-web with the provided REMOTE (defaults to origin).
+    desc: Open this repository with GitHub CLI
     cmds:
-      - ./scripts/git-web {{default "origin" .REMOTE}}
-    silent: true
+      - gh repo view --web

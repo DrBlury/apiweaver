@@ -16,4 +16,5 @@ type CORSConfig struct {
 	Headers          []string
 	Methods          []string
 	Origins          []string
+	ExposedHeaders   []string
 }

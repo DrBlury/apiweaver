@@ -13,9 +13,23 @@ func (r *Responder) HandleAPIError(w http.ResponseWriter, req *http.Request, sta
 		return
 	}
 
+	if !validErrorStatus(status) {
+		status = http.StatusInternalServerError
+	}
 	meta := r.statusMetaFor(status)
 	problem := r.buildProblemDetails(req, status, err, meta)
+	if w != nil {
+		w.Header().Set(RequestIDHeader, problem.TraceID)
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	r.logProblem(req, meta, err, problem.TraceID, status, logMsg)
+	if r.report != nil {
+		ctx := requestContext(req)
+		if RequestIDFromContext(ctx) == "" {
+			ctx = WithRequestID(ctx, problem.TraceID)
+		}
+		r.report(ctx, status, err)
+	}
 	r.respondWithJSON(w, req, status, problem, problemContentType)
 }
 
@@ -60,10 +74,26 @@ func (r *Responder) respondWithJSON(w http.ResponseWriter, req *http.Request, st
 		return
 	}
 
+	if status < 200 || status > 599 {
+		status, payload = http.StatusInternalServerError, nil
+	}
+	if status == http.StatusNoContent || status == http.StatusResetContent || status == http.StatusNotModified {
+		w.WriteHeader(status)
+		return
+	}
+	if req != nil && req.Method == http.MethodHead {
+		w.Header().Set("Content-Type", resolveContentType(contentType, jsonContentType))
+		w.WriteHeader(status)
+		return
+	}
 	body, err := r.marshalPayload(payload)
 	if err != nil {
-		r.logger().Error("failed to encode response", "error", err)
-		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		// Render only the known-safe problem structure after a marshal failure.
+		if contentType == problemContentType {
+			http.Error(w, http.StatusText(500), 500)
+			return
+		}
+		r.HandleInternalServerError(w, req, err, "failed to encode response")
 		return
 	}
 

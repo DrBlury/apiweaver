@@ -1,0 +1,54 @@
+# Developing APIWeaver
+
+Start by running `go run ./examples/quotes`. The example uses the same public APIs as an application, so it is a useful place to reproduce an integration issue. The [walkthrough](README.md#run-the-example) includes the exact HTTP request and expected total.
+
+## Local checks
+
+Use Go 1.25.4 or later. Run `task check` with [Task](https://taskfile.dev/) or use the underlying checks directly.
+
+```sh
+gofmt -l .
+go mod tidy -diff
+go mod verify
+go vet ./...
+go test -race -count=1 -cover ./...
+go build -mod=readonly ./...
+```
+
+Formatting should print no paths. The race detector requires a supported platform and C toolchain. The Linux CI jobs exercise Go 1.25.4, 1.26 and 1.27 with race detection. macOS and Windows run the portable suite. Run `GOTOOLCHAIN=go1.26.12 task lint-go` for the pinned linter. The lint job compiles v2.11.3 on Go 1.26.
+
+## Where to make a change
+
+| If you are changing | Start with | Verify |
+| --- | --- | --- |
+| Request validation or auth | [router](router/README.md) | `go test -race ./router -run 'Service\|Spec\|Bearer\|CORS'` |
+| HTTP errors or decoding | [responder](responder/README.md) | `go test -race ./responder` |
+| Health and documents | [info](info/README.md) and [probe](probe/README.md) | `go test -race ./info ./probe` |
+| A complete API flow | [examples/quotes](examples/quotes) | `go test -race -count=1 ./examples/quotes` |
+
+1. Start with a failing request. Use `httptest` for status, header and body assertions. Use a listener on `127.0.0.1:0` when actual transport behavior matters. Close clients and wait for server shutdown.
+2. Keep public options additive. Preserve the separation between logged-in application routes, public probes and documentation. Return configuration errors from `TryNew` at startup.
+3. Exercise nominal, rejected, oversized and canceled requests. Check that the body is available after validation, that request IDs agree across layers and that a failed response omits private causes. Avoid real credentials and user-provided data in fixtures.
+4. Keep handlers and providers safe to call concurrently. Treat published specs as immutable. Wire deadlines through `context.Context` and honor them in dependency checks.
+5. Update the package guide and executable example together. Explain changes to defaults in the upgrade notes. Keep database, broker and generator dependencies outside the router and responder packages.
+
+## Check the generated service
+
+A local Go workspace lets you exercise an unpublished APIWeaver change without committing a filesystem reference. Use an up-to-date Hatch CLI and a checkout of this repository.
+
+```sh
+apiweaver_dir="$(pwd)"
+work="$(mktemp -d)"
+cd "$work"
+hatch init storefront --template orders --auth bearer
+cd storefront
+go work init . "$apiweaver_dir"
+go test ./...
+hatch dev
+```
+
+The HTTP explorer should send a valid order and open its receipt. Check the event explorer against the same channels and verify that neither viewer contacts a CDN. Test missing and invalid credentials and a failed preflight as well as a success. The [Hatch browser suite](https://github.com/DrBlury/hatch/tree/main/tests/browser) covers the generated UI on three engines. Keep local `go.work` files, credentials and build products out of commits.
+
+## Submit a patch
+
+Use a focused `feature/` branch. Include a short reproduction, the observed result before and after the patch and the checks you ran. Call out compatibility or migration steps for downstream users. Wait for the branch workflow to finish, then update consumers to a concrete, tested module version. Tagging a release is a separate maintainer action.

@@ -47,7 +47,7 @@ func TestInfoHandler_GetHealthz(t *testing.T) {
 		}
 	})
 
-	t.Run("failure propagates probe error", func(t *testing.T) {
+	t.Run("failure hides internal cause", func(t *testing.T) {
 		sentinel := errors.New("db down")
 		handler := NewInfoHandler(WithLivenessChecks(func(context.Context) error { return sentinel }))
 		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
@@ -63,8 +63,8 @@ func TestInfoHandler_GetHealthz(t *testing.T) {
 		if problem.Status != http.StatusServiceUnavailable {
 			t.Fatalf("expected problem status %d, got %d", http.StatusServiceUnavailable, problem.Status)
 		}
-		if !strings.Contains(problem.Detail, sentinel.Error()) {
-			t.Fatalf("expected detail to include %q, got %q", sentinel.Error(), problem.Detail)
+		if problem.Detail != http.StatusText(rr.Code) || strings.Contains(rr.Body.String(), sentinel.Error()) {
+			t.Fatalf("expected a safe problem response, got %q", rr.Body.String())
 		}
 	})
 }
@@ -87,7 +87,7 @@ func TestInfoHandler_GetReadyz(t *testing.T) {
 		}
 	})
 
-	t.Run("failure propagates probe error", func(t *testing.T) {
+	t.Run("failure hides internal cause", func(t *testing.T) {
 		sentinel := errors.New("cache warming")
 		handler := NewInfoHandler(WithReadinessChecks(func(context.Context) error { return sentinel }))
 		req := httptest.NewRequest(http.MethodGet, "/readyz", nil)
@@ -103,8 +103,8 @@ func TestInfoHandler_GetReadyz(t *testing.T) {
 		if problem.Status != http.StatusServiceUnavailable {
 			t.Fatalf("expected problem status %d, got %d", http.StatusServiceUnavailable, problem.Status)
 		}
-		if !strings.Contains(problem.Detail, sentinel.Error()) {
-			t.Fatalf("expected detail to include %q, got %q", sentinel.Error(), problem.Detail)
+		if problem.Detail != http.StatusText(rr.Code) || strings.Contains(rr.Body.String(), sentinel.Error()) {
+			t.Fatalf("expected a safe problem response, got %q", rr.Body.String())
 		}
 	})
 }
@@ -175,7 +175,7 @@ func TestInfoHandler_GetOpenAPIJSON(t *testing.T) {
 		}
 	})
 
-	t.Run("provider error is surfaced", func(t *testing.T) {
+	t.Run("provider error reports a generic problem", func(t *testing.T) {
 		sentinel := errors.New("missing spec")
 		handler := NewInfoHandler(WithSwaggerProvider(func() ([]byte, error) {
 			return nil, sentinel
@@ -192,8 +192,8 @@ func TestInfoHandler_GetOpenAPIJSON(t *testing.T) {
 		if problem.Status != http.StatusInternalServerError {
 			t.Fatalf("expected problem status %d, got %d", http.StatusInternalServerError, problem.Status)
 		}
-		if !strings.Contains(problem.Detail, sentinel.Error()) {
-			t.Fatalf("expected detail to include %q, got %q", sentinel.Error(), problem.Detail)
+		if problem.Detail != http.StatusText(rr.Code) || strings.Contains(rr.Body.String(), sentinel.Error()) {
+			t.Fatalf("expected a safe problem response, got %q", rr.Body.String())
 		}
 	})
 }
@@ -202,7 +202,7 @@ func TestInfoHandler_GetOpenAPIHTML(t *testing.T) {
 	t.Run("renders template with custom data", testGetOpenAPIHTMLCustomData)
 	t.Run("falls back to default data provider", testGetOpenAPIHTMLDefaultData)
 	t.Run("missing template returns problem response", testGetOpenAPIHTMLMissingTemplate)
-	t.Run("template execution errors are surfaced", testGetOpenAPIHTMLTemplateError)
+	t.Run("template errors report a generic problem", testGetOpenAPIHTMLTemplateError)
 	t.Run("renders different UI types", testGetOpenAPIHTMLDifferentUITypes)
 }
 
@@ -277,7 +277,7 @@ func testGetOpenAPIHTMLMissingTemplate(t *testing.T) {
 		t.Fatalf("expected status %d, got %d", http.StatusInternalServerError, rr.Code)
 	}
 	problem := decodeProblemDetails(t, rr.Body.Bytes())
-	if !strings.Contains(problem.Detail, "openapi template not configured") {
+	if problem.Detail != http.StatusText(rr.Code) {
 		t.Fatalf("unexpected problem detail %q", problem.Detail)
 	}
 }
@@ -288,7 +288,7 @@ func testGetOpenAPIHTMLTemplateError(t *testing.T) {
 		"boom": func() (string, error) {
 			return "", errors.New("render failure")
 		},
-	}).Parse(`{{boom}}`))
+	}).Parse(`uncommitted markup{{boom}}`))
 	handler := NewInfoHandler(WithOpenAPITemplate(tmpl))
 	req := httptest.NewRequest(http.MethodGet, "/docs", nil)
 	rr := httptest.NewRecorder()
@@ -299,8 +299,8 @@ func testGetOpenAPIHTMLTemplateError(t *testing.T) {
 		t.Fatalf("expected status %d, got %d", http.StatusInternalServerError, rr.Code)
 	}
 	problem := decodeProblemDetails(t, rr.Body.Bytes())
-	if !strings.Contains(problem.Detail, "render failure") {
-		t.Fatalf("expected detail to include render failure, got %q", problem.Detail)
+	if problem.Detail != http.StatusText(rr.Code) {
+		t.Fatalf("expected a safe problem detail, got %q", problem.Detail)
 	}
 }
 
@@ -384,7 +384,7 @@ func TestInfoHandler_GetAsyncAPIJSON(t *testing.T) {
 		}
 	})
 
-	t.Run("provider error is surfaced", func(t *testing.T) {
+	t.Run("provider error reports a generic problem", func(t *testing.T) {
 		sentinel := errors.New("missing asyncapi spec")
 		handler := NewInfoHandler(WithAsyncAPIProvider(func() ([]byte, error) {
 			return nil, sentinel
@@ -401,8 +401,8 @@ func TestInfoHandler_GetAsyncAPIJSON(t *testing.T) {
 		if problem.Status != http.StatusInternalServerError {
 			t.Fatalf("expected problem status %d, got %d", http.StatusInternalServerError, problem.Status)
 		}
-		if !strings.Contains(problem.Detail, sentinel.Error()) {
-			t.Fatalf("expected detail to include %q, got %q", sentinel.Error(), problem.Detail)
+		if problem.Detail != http.StatusText(rr.Code) || strings.Contains(rr.Body.String(), sentinel.Error()) {
+			t.Fatalf("expected a safe problem response, got %q", rr.Body.String())
 		}
 	})
 }
@@ -411,7 +411,7 @@ func TestInfoHandler_GetAsyncAPIHTML(t *testing.T) {
 	t.Run("renders template with custom data", testGetAsyncAPIHTMLCustomData)
 	t.Run("falls back to default data provider", testGetAsyncAPIHTMLDefaultData)
 	t.Run("missing template returns problem response", testGetAsyncAPIHTMLMissingTemplate)
-	t.Run("template execution errors are surfaced", testGetAsyncAPIHTMLTemplateError)
+	t.Run("template errors report a generic problem", testGetAsyncAPIHTMLTemplateError)
 	t.Run("renders default asyncapi template", testGetAsyncAPIHTMLDefaultTemplate)
 }
 
@@ -486,7 +486,7 @@ func testGetAsyncAPIHTMLMissingTemplate(t *testing.T) {
 		t.Fatalf("expected status %d, got %d", http.StatusInternalServerError, rr.Code)
 	}
 	problem := decodeProblemDetails(t, rr.Body.Bytes())
-	if !strings.Contains(problem.Detail, "asyncapi template not configured") {
+	if problem.Detail != http.StatusText(rr.Code) {
 		t.Fatalf("unexpected problem detail %q", problem.Detail)
 	}
 }
@@ -497,7 +497,7 @@ func testGetAsyncAPIHTMLTemplateError(t *testing.T) {
 		"boom": func() (string, error) {
 			return "", errors.New("render failure")
 		},
-	}).Parse(`{{boom}}`))
+	}).Parse(`uncommitted markup{{boom}}`))
 	handler := NewInfoHandler(WithAsyncAPITemplate(tmpl))
 	req := httptest.NewRequest(http.MethodGet, "/asyncapi", nil)
 	rr := httptest.NewRecorder()
@@ -508,8 +508,8 @@ func testGetAsyncAPIHTMLTemplateError(t *testing.T) {
 		t.Fatalf("expected status %d, got %d", http.StatusInternalServerError, rr.Code)
 	}
 	problem := decodeProblemDetails(t, rr.Body.Bytes())
-	if !strings.Contains(problem.Detail, "render failure") {
-		t.Fatalf("expected detail to include render failure, got %q", problem.Detail)
+	if problem.Detail != http.StatusText(rr.Code) {
+		t.Fatalf("expected a safe problem detail, got %q", problem.Detail)
 	}
 }
 

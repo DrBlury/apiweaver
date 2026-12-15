@@ -21,7 +21,11 @@ type ProblemDetails struct {
 func (r *Responder) statusMetaFor(status int) statusMeta {
 	meta, ok := r.statusMetadata[status]
 	if !ok {
-		meta = statusMeta{}
+		level := slog.LevelWarn
+		if status >= 500 {
+			level = slog.LevelError
+		}
+		meta = statusMeta{logLevel: level}
 	}
 	return normalizeStatusMeta(status, meta)
 }
@@ -31,15 +35,15 @@ func (r *Responder) buildProblemDetails(req *http.Request, status int, err error
 		Type:      meta.typeURI,
 		Title:     meta.title,
 		Status:    status,
-		Detail:    err.Error(),
+		Detail:    publicDetail(status, err),
 		Instance:  requestInstance(req),
-		TraceID:   newTraceID(),
+		TraceID:   problemID(requestContext(req)),
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	}
 }
 
 func (r *Responder) logProblem(req *http.Request, meta statusMeta, err error, traceID string, status int, msgs []string) {
-	logger := r.logger().With("error", err.Error(), "traceId", traceID, "status", status)
+	logger := r.logger().With("error", publicDetail(status, err), "traceId", traceID, "status", status)
 	if len(msgs) > 0 {
 		logger = logger.With("logMessages", msgs)
 	}
@@ -47,9 +51,6 @@ func (r *Responder) logProblem(req *http.Request, meta statusMeta, err error, tr
 }
 
 func normalizeStatusMeta(status int, meta statusMeta) statusMeta {
-	if meta.logLevel == 0 {
-		meta.logLevel = slog.LevelError
-	}
 	if meta.title == "" {
 		meta.title = http.StatusText(status)
 	}

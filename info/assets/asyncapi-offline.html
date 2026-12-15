@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>AsyncAPI | Event reference</title>
+  <style>
+    :root {
+      --bg: #f7f7f4; --surface: #fff; --ink: #1e211f; --muted: #61665f; --line: #dedfd9;
+      --accent: #aa380b; --wash: #fff0e7; --green: #116841; --mint: #e4f6ed;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink); background: var(--bg);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #151715; --surface: #202220; --ink: #f3f2ef; --muted: #aeafa9; --line: #40443f;
+        --accent: #ff9766; --wash: #492f22; --green: #77dcaa; --mint: #19382c;
+      }
+    }
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    body, h1, h2, h3, p, pre { margin: 0 }
+    body { overflow-wrap: anywhere }
+    header, section { background: var(--surface); border-bottom: 1px solid var(--line) }
+    .wrap { max-width: 1220px; margin: auto; padding-inline: 4% }
+    header .wrap, .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+    header .wrap { padding-block: 18px; flex-wrap: nowrap }
+    h1 { font-size: 19px; line-height: 1.2; letter-spacing: -.03em }
+    header svg { flex: none; color: #eb601e }
+    a { color: inherit; text-underline-offset: 3px; white-space: nowrap; font-size: 13px }
+    .links { display: flex; margin-left: auto; gap: 16px }
+    #status { padding-block: 30px }
+    main { display: grid; grid-template-columns: 262px minmax(0, 1fr); gap: clamp(24px, 5vw, 65px); padding-block: 42px }
+    aside { position: sticky; top: 24px; align-self: start }
+    h2 { font-size: clamp(24px, 3.3vw, 36px); letter-spacing: -.04em; line-height: 1.25; margin: 4px 0 12px }
+    h3 { font-size: 18px; letter-spacing: -.02em }
+    .label, label { font-size: 12px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--muted) }
+    input, button { border-radius: 8px; color: inherit; font: inherit; text-align: left; padding: 10px 12px; width: 100% }
+    input { background: var(--surface); border: 1px solid var(--line); margin-block: 10px 12px }
+    button { font: 14px/1.5 var(--mono); background: transparent; border: 1px solid transparent }
+    button, summary { cursor: pointer }
+    button:hover { border-color: var(--line) }
+    button[aria-current] { background: var(--wash); color: var(--accent) }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+    nav { max-height: calc(100vh - 135px); overflow-y: auto }
+    .chip, code { font: 13px/1.45 var(--mono) }
+    .chip { font-weight: 600; padding: 3px 8px; border-radius: 6px; background: var(--bg); color: var(--muted) }
+    .send { color: var(--accent); background: var(--wash) }
+    .receive { color: var(--green); background: var(--mint) }
+    #operations .row { margin-top: 12px }
+    #operations p { flex-basis: 100%; color: var(--muted) }
+    #messages { margin-top: 30px }
+    section { border: 1px solid var(--line); border-radius: 12px; padding: clamp(15px, 3vw, 24px); margin-block: 14px }
+    section p { color: var(--muted); margin-top: 6px }
+    .field, details { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px }
+    .field small { color: var(--accent) }
+    .field span { margin-left: auto }
+    summary { font-size: 14px; font-weight: 550 }
+    pre { background: var(--bg); font: 13px/1.55 var(--mono); margin-top: 12px; padding: 15px; border-radius: 8px; overflow: auto }
+    @media (max-width: 730px) {
+      .links { flex-direction: column; align-items: flex-end; gap: 4px }
+      main { grid-template-columns: minmax(0, 1fr); padding-block: 24px }
+      aside { position: static }
+      nav { max-height: 160px }
+      input { font-size: 16px }
+    }
+  </style>
+</head>
+<body data-base="{{ .BaseURL }}">
+  <header>
+    <div class="wrap">
+      <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor"
+           stroke-linecap="round" stroke-width="3">
+        <path d="M3 16v4m6-10v16m6-22v28m6-21v14m6-17v20m6-13v6"/>
+      </svg>
+      <div><p class="label" id="version">AsyncAPI</p><h1 id="title">Event reference</h1></div>
+      <div class="links">
+        {{if .HasOpenAPI}}<a id="http-link" href="./openapi.html">HTTP API</a>{{end}}
+        <a id="open-spec" href="./asyncapi.json">View JSON</a>
+      </div>
+    </div>
+  </header>
+  <noscript><p class="wrap">Enable JavaScript to explore channels or use the JSON document above.</p></noscript>
+  <p class="wrap" id="status" role="status">Loading channels…</p>
+  <main class="wrap" hidden>
+    <aside>
+      <label id="count" for="filter">Channels</label>
+      <input type="search" id="filter" autocomplete="off" placeholder="Find channel or message">
+      <nav id="channels" aria-label="Channels"></nav>
+    </aside>
+    <article aria-live="polite">
+      <p class="label" id="channel"></p>
+      <h2 id="address"></h2>
+      <p id="description"></p>
+      <div id="operations"></div>
+      <div id="messages"></div>
+    </article>
+  </main>
+  <script>
+    "use strict";
+    const $ = id => document.getElementById(id);
+    const channels = [];
+    let spec;
+    function append(parent, tag, text, style) {
+      const node = document.createElement(tag);
+      if (text != null) node.textContent = text;
+      if (style) node.className = style;
+      parent.append(node);
+      return node;
+    }
+
+    // Only traverse pointers within this document. Keep remote and circular references visible as data.
+    function resolve(value) {
+      const seen = new Set();
+      while (typeof value?.$ref === "string" && value.$ref.startsWith("#/") && !seen.has(value)) {
+        seen.add(value);
+        let target = spec;
+        let pointer;
+        try { pointer = decodeURIComponent(value.$ref.slice(2)); }
+        catch { return value; }
+        for (const token of pointer.split("/")) {
+          const key = token.replace(/~1/g, "/").replace(/~0/g, "~");
+          if (target == null || !Object.hasOwn(target, key)) return value;
+          target = target[key];
+        }
+        value = target;
+      }
+      return value;
+    }
+
+    function readChannel(id, channel) {
+      const operations = [], messages = new Map();
+      const addMessage = (item, fallback) => {
+        const message = resolve(item);
+        if (!message || messages.has(message)) return;
+        messages.set(message, message.name || message.title || fallback || message.$ref || "Message");
+      };
+      for (const [name, item] of Object.entries(channel.messages ?? {})) addMessage(item, name);
+      for (const [name, item] of Object.entries(spec.operations ?? {})) {
+        const op = resolve(item);
+        if (resolve(op?.channel) !== channel) continue;
+        operations.push({name, action: op.action, summary: op.summary || op.description,
+          handler: op["x-hatch-handler"], proto: op["x-hatch-proto-type"]});
+        for (const message of op.messages ?? []) addMessage(message);
+      }
+      // AsyncAPI 2 keeps its operations and messages directly on the channel.
+      for (const action of ["publish", "subscribe"]) {
+        const op = resolve(channel[action]);
+        if (!op) continue;
+        operations.push({name: op.operationId, action, summary: op.summary || op.description});
+        const data = resolve(op.message);
+        for (const message of data?.oneOf ?? [data]) addMessage(message);
+      }
+      const address = channel.address ?? id;
+      const keywords = [id, address, ...messages.values(), ...operations.flatMap(op =>
+        [op.name, op.handler, op.proto, op.summary])].join(" ").toLowerCase();
+      return {id, address, description: channel.description || channel.summary, messages, operations, keywords};
+    }
+
+    function addJSON(parent, label, value, open = false) {
+      const details = append(parent, "details");
+      details.open = open;
+      append(details, "summary", label);
+      append(details, "pre", JSON.stringify(value, null, 2));
+    }
+
+    function addMessage(message, name) {
+      const card = append($("messages"), "section");
+      const heading = append(card, "div", null, "row");
+      append(heading, "h3", name);
+      const type = message.contentType || spec.defaultContentType;
+      if (type) append(heading, "span", type, "chip");
+      if (message["x-hatch-proto-type"]) append(heading, "code", message["x-hatch-proto-type"]);
+      const operation = message["x-hatch-operation-id"];
+      if (operation && $("http-link")) {
+        const link = append(heading, "a", operation);
+        link.href = $("http-link").href + "#" + encodeURIComponent(operation);
+      }
+      if (message.summary || message.description) append(card, "p", message.summary || message.description);
+      const payload = resolve(message.payload);
+      const schema = resolve(payload?.schema ?? payload);
+      const properties = Object.entries(schema?.properties ?? {});
+      for (const [key, value] of properties) {
+        const field = resolve(value);
+        const row = append(card, "div", null, "field row");
+        append(row, "code", key);
+        if (Array.isArray(schema.required) && schema.required.includes(key)) append(row, "small", "required");
+        append(row, "span", field?.format || field?.type || field?.$ref || "any", "chip");
+        if (field?.description) append(card, "p", field.description);
+      }
+      if (message.headers) addJSON(card, "Headers", resolve(message.headers));
+      if (payload != null) addJSON(card, "Payload schema", payload, !properties.length);
+      else if (message.$ref) addJSON(card, "Message reference", message, true);
+      if (message.examples?.length) addJSON(card, "Examples", message.examples);
+    }
+
+    function show(channel) {
+      document.querySelector("article").hidden = !channel;
+      if (!channel) return;
+      $("channel").textContent = channel.address === channel.id ? "Channel" : channel.id;
+      $("address").textContent = channel.address;
+      $("description").textContent = channel.description || "";
+      $("operations").replaceChildren();
+      $("messages").replaceChildren();
+      for (const op of channel.operations) {
+        const row = append($("operations"), "div", null, "row");
+        const style = ["send", "publish"].includes(op.action) ? "send" : "receive";
+        append(row, "span", String(op.action ?? "operation").toUpperCase(), "chip " + style);
+        if (op.name) append(row, "code", op.name);
+        if (op.proto) append(row, "code", op.proto, "chip");
+        if (op.summary) append(row, "p", op.summary);
+      }
+      append($("messages"), "p", "Messages · " + channel.messages.size, "label");
+      for (const [message, name] of channel.messages) addMessage(message, name);
+      if (!channel.messages.size) append($("messages"), "p", "No messages declared for this channel.");
+      for (const item of channels) {
+        if (item === channel) item.button.setAttribute("aria-current", "true");
+        else item.button.removeAttribute("aria-current");
+      }
+    }
+
+    function filter() {
+      const search = $("filter").value.trim().toLowerCase();
+      const visible = channels.filter(channel => {
+        channel.button.hidden = !channel.keywords.includes(search);
+        return !channel.button.hidden;
+      });
+      $("count").textContent = "Channels · " + visible.length;
+      $("empty").hidden = visible.length > 0;
+      show(visible.find(channel => "#" + encodeURIComponent(channel.id) === location.hash) || visible[0]);
+    }
+
+    async function load() {
+      const base = document.body.dataset.base;
+      const url = new URL(base ? base + "/info/asyncapi.json" : "./asyncapi.json", location.href);
+      if (url.origin !== location.origin || url.username || url.password || url.search || url.hash) throw new Error();
+      $("open-spec").href = url.href;
+      if ($("http-link")) $("http-link").href = new URL("openapi.html", url).href;
+      const response = await fetch(url, {mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(10000)});
+      if (!response.ok) throw new Error();
+      spec = await response.json();
+      if (!/^[23]\./.test(spec.asyncapi)) throw new Error();
+      $("version").textContent = "AsyncAPI " + spec.asyncapi + (spec.info?.version ? " · v" + spec.info.version : "");
+      if (spec["x-hatch-transport"]) $("version").textContent += " · " + spec["x-hatch-transport"];
+      document.title = $("title").textContent = spec.info?.title || "Event reference";
+      for (const [id, item] of Object.entries(spec.channels ?? {})) {
+        const channel = readChannel(id, resolve(item));
+        channel.button = append($("channels"), "button", channel.address);
+        channel.button.onclick = () => {
+          location.hash = encodeURIComponent(id);
+          show(channel);
+        };
+        channels.push(channel);
+      }
+      if (!channels.length) {
+        $("status").textContent = "This document has no channels.";
+        return;
+      }
+      append($("channels"), "p", "No matching channels.").id = "empty";
+      $("filter").value = "";
+      $("filter").oninput = filter;
+      window.onhashchange = () => {
+        const selected = channels.find(channel => "#" + encodeURIComponent(channel.id) === location.hash);
+        if (selected?.button.hidden) $("filter").value = "";
+        filter();
+      };
+      filter();
+      $("status").hidden = true;
+      document.querySelector("main").hidden = false;
+    }
+
+    load().catch(() => {
+      $("status").textContent = "Unable to load channels. Check the same-origin AsyncAPI 2 or 3 JSON document.";
+    });
+  </script>
+</body>
+</html>

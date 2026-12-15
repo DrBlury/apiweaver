@@ -1,20 +1,14 @@
-// Package info exposes build metadata, health probes, OpenAPI, and AsyncAPI endpoints.
+// Package info exposes build metadata, health checks, and API documentation
+// on a standard HTTP mux. Use [InfoHandler.Register] for the default routes
+// or mount individual methods when paths or access controls differ.
 //
-// The package includes support for multiple OpenAPI documentation UIs:
-//   - Stoplight Elements (default)
-//   - Scalar
-//   - SwaggerUI
-//   - Redoc
+// [WithSwaggerProvider] and [WithAsyncAPIProvider] enable the respective JSON
+// and HTML routes. Use [WithOfflineOpenAPI] and [WithOfflineAsyncAPI] to serve
+// both viewers without external assets. [WithHatchExplorer] selects Hatch's
+// branding and token hint. The default Stoplight and AsyncAPI React viewers
+// load third-party assets. [WithUIType] also supports Scalar, Swagger UI and
+// Redoc. Custom templates receive the configured BaseURL by default.
 //
-// Use WithUIType to select your preferred UI when creating an InfoHandler.
-//
-// For event-driven APIs, the package also supports AsyncAPI documentation:
-//   - Use WithAsyncAPIProvider to supply the AsyncAPI spec
-//   - Use WithAsyncAPITemplate for custom HTML templates
-//   - Use WithAsyncAPITemplateData for custom template data
-//   - The default template uses AsyncAPI React Component
-//
-// See ExampleInfoHandler_full for a runnable wiring of the handler and probes,
-// ExampleInfoHandler_differentUITypes for examples of using different OpenAPI UIs,
-// and ExampleInfoHandler_asyncAPI for AsyncAPI documentation examples.
+// [WithReadinessChecks] and [WithLivenessChecks] run checks within one budget
+// per request. See [WithProbeTimeout] and the probe package for composition.
 package info

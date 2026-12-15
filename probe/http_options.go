@@ -1,8 +1,12 @@
 package probe
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"time"
 )
 
 // HTTPStatusExpectation determines whether a given HTTP status code is acceptable.
@@ -37,7 +41,10 @@ func buildHTTPProbeConfig(client HTTPDoer, opts ...HTTPProbeOption) *httpProbeCo
 		}
 	}
 	if cfg.client == nil {
-		cfg.client = http.DefaultClient
+		cfg.client = &http.Client{
+			Timeout:       2 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	if cfg.expect == nil {
 		cfg.expect = defaultHTTPStatusExpectation
@@ -117,7 +124,28 @@ func WithHTTPResponseValidator(validator HTTPResponseValidator) HTTPProbeOption 
 	}
 }
 
-// WithHTTPDrainResponseBody toggles draining of the response body after validation.
+// WithHTTPReadyStatus requires the APIWeaver /readyz JSON status "ready".
+// It consumes the response body and rejects payloads larger than 4 KiB.
+// Place it after other response validators that need to inspect headers.
+func WithHTTPReadyStatus() HTTPProbeOption {
+	return WithHTTPResponseValidator(func(resp *http.Response) error {
+		const limit = 4 << 10
+		data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+		if err != nil {
+			return fmt.Errorf("reading readiness response: %w", err)
+		}
+		var payload struct {
+			Status string `json:"status"`
+		}
+		if len(data) > limit || json.Unmarshal(data, &payload) != nil || payload.Status != "ready" {
+			return errors.New("expected a ready status in the JSON response")
+		}
+		return nil
+	})
+}
+
+// WithHTTPDrainResponseBody toggles draining up to 64 KiB after successful
+// validation for connection reuse. The response body is always closed.
 func WithHTTPDrainResponseBody(enabled bool) HTTPProbeOption {
 	return func(cfg *httpProbeConfig) {
 		cfg.drainResponse = enabled

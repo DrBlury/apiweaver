@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/drblury/apiweaver/probe"
 
@@ -121,6 +122,24 @@ func ExampleNewPingProbe() {
 func ExampleNewDBPingProbe() {
 	probeFunc := probe.NewDBPingProbe("postgres", &stubDB{})
 	fmt.Println(probeFunc(context.Background()))
+	// Output: <nil>
+}
+
+func ExampleParallel() {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintln(w, `{"status":"ready"}`)
+	}))
+	defer server.Close()
+
+	ready := probe.Parallel(
+		probe.NewDBPingProbe("receipts", &stubDB{}),
+		probe.NewHTTPProbe("inventory", http.MethodGet, server.URL+"/readyz", nil,
+			probe.WithHTTPReadyStatus()),
+	)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	fmt.Println(ready(ctx))
 	// Output: <nil>
 }
 

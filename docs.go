@@ -1,41 +1,14 @@
-// Package apiweaver bundles composable HTTP helpers for building
-// well-instrumented Go services. The module stays intentionally small and
-// encourages teams to pull in only the packages they need, keeping binaries
-// lean and dependencies predictable.
+// Package apiweaver provides HTTP components for net/http applications.
 //
-// The responder package centralises JSON rendering, structured errors, and
-// trace-friendly metadata. The info package layers on status, version, and
-// documentation endpoints along with an HTML viewer for your OpenAPI document.
-// Probe helpers make it trivial to wire health checks for databases or bespoke
-// functions into readiness/liveness routes, while jsonutil provides thin sonic
-// wrappers for high-throughput encoding and decoding.
+// Choose a package to get started.
 //
-// # Packages
+//   - responder decodes JSON and renders results or RFC 9457 problems.
+//   - router connects a validated OpenAPI document to a handler with request
+//     IDs, CORS, authentication, body limits, timeouts and structured logs.
+//   - info serves probes, build information and OpenAPI and AsyncAPI documents.
+//   - probe checks dependencies within the caller's context.
+//   - jsonutil exposes a small encoding/json adapter.
 //
-//   - responder: consistent JSON success/error envelopes and structured logging
-//     hooks via functional options.
-//   - info: batteries-included health, version, and docs endpoints (including an
-//     embedded OpenAPI viewer and static assets).
-//   - probe: adapters that turn database ping functions or arbitrary closures
-//     into HTTP-friendly readiness checks.
-//   - jsonutil: tiny helpers around sonic for performance-sensitive encoding
-//     tasks.
-//
-// # Quick Start
-//
-//	resp := responder.NewResponder(responder.WithLogger(logger))
-//	infoHandler := info.NewInfoHandler(
-//	    info.WithInfoResponder(resp),
-//	    info.WithBaseURL("https://api.example.com"),
-//	    info.WithReadinessChecks(probe.NewMongoPingProbe(mongoClient, nil)),
-//	)
-//
-//	mux := http.NewServeMux()
-//	mux.HandleFunc("/status", infoHandler.GetStatus)
-//	mux.HandleFunc("/version", infoHandler.GetVersion)
-//	mux.HandleFunc("/docs", infoHandler.GetOpenAPIHTML)
-//
-// Sharing the responder keeps JSON payloads, error envelopes, and trace IDs
-// consistent. Additional options expose Swagger JSON, tweak the HTML template,
-// or register extra readiness probes for bespoke dependencies.
+// The runnable examples/quotes service uses only the public packages. Start it
+// with go run ./examples/quotes and open http://127.0.0.1:8080/info/openapi.html.
 package apiweaver

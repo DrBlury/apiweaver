@@ -1,72 +1,49 @@
-# Router Package
+# Route a validated API
 
-## Overview
-
-The `router` package produces an `http.ServeMux` preconfigured with validation,
-logging, CORS, and timeout middleware. It is designed to sit in front of the
-auto-generated handlers from `oapi-codegen`. A functional-options API keeps the
-defaults lightweight while still allowing any middleware stack to be composed.
-
-## Middleware Stack
-
-Requests flow through the following middleware chain in order:
-
-1. OpenAPI validation: requests are validated against the generated schema using
-  `oapi-codegen` middleware.
-2. CORS headers: driven by `CORSConfig` to make cross-origin calls predictable.
-3. Timeout enforcement: ensures slow handlers do not occupy server resources
-  indefinitely.
-4. Structured logging: dumps method, path, headers (with optional redaction),
-  and body size unless the route is listed in `QuietdownRoutes`.
-
-## Configuration
-
-- `Timeout`: per-request deadline applied by the HTTP timeout handler.
-- `CORS`: lists allowed origins, methods, headers, and whether credentials are
-  allowed.
-- `QuietdownRoutes`: paths that should skip verbose request logging (useful for
-  noisy health checks).
-- `HideHeaders`: case-insensitive header keys that will be redacted before
-  logging.
-
-## Usage Example
+`TryNew` returns a configured `*http.ServeMux` or a configuration error. `New` remains available for applications that prefer a panic on startup failure. See the [complete server](../examples/quotes/main.go).
 
 ```go
-swagger, err := openapi3.NewLoader().LoadFromFile("./internal/server/_gen/openapi.json")
+spec, err := openapi3.NewLoader().LoadFromFile("openapi.yaml")
 if err != nil {
-    log.Fatal(err)
+    return nil, err
 }
-
-mux := router.New(
-    generatedHandler,
-    router.WithSwagger(swagger),
-    router.WithLogger(logger),
+if err := spec.Validate(ctx); err != nil {
+    return nil, err
+}
+return router.TryNew(app,
+    router.WithSwagger(spec),
+    router.WithBearerToken(token, "/healthz", "/readyz"),
+    router.WithBodyLimit(2 << 20),
     router.WithConfig(router.Config{
-        Timeout: 5 * time.Second,
+        Timeout: 10 * time.Second,
+        QuietdownRoutes: []string{"/healthz", "/readyz"},
+        HideHeaders: []string{"X-Internal-Key"},
         CORS: router.CORSConfig{
-            Origins: []string{"https://app.example.com"},
+            Origins: []string{"https://app.example.org"},
             Methods: []string{"GET", "POST"},
             Headers: []string{"Content-Type", "Authorization"},
-            AllowCredentials: true,
+            ExposedHeaders: []string{"Location", "X-Request-ID"},
         },
-        QuietdownRoutes: []string{"/status"},
-        HideHeaders:     []string{"Authorization"},
     }),
 )
-
-http.ListenAndServe(":8080", mux)
 ```
 
-## Functional Options
+## What runs for each request
 
-- `router.WithConfig`, `router.WithConfigMutator`: supply or tweak the base
-  `Config` without losing the defaults.
-- `router.WithSwagger`, `router.WithLogger`: make the generated validation and
-  logging middleware aware of the application's observability stack.
-- `router.WithMiddlewares`, `router.WithTrailingMiddlewares`: inject custom
-  middleware before or after the default stack.
-- `router.WithMiddlewareChain`: fully replace the chain with a bespoke one.
-- `router.Without*` helpers disable any default middleware you don't want.
+1. `WithMiddlewares` runs before built-ins. An early return here also bypasses authentication.
+2. The router assigns `X-Request-ID`. Read it with `responder.RequestIDFromContext`. A trusted proxy can opt in to forwarding one bounded ID with `WithTrustedRequestIDs`.
+3. CORS handles browser preflight before credentials and path validation. The allowlist also applies to error responses. Browser origin checks do not authorize callers.
+4. `WithBearerToken` protects every path and method except exact GET and HEAD paths you listed. It removes the Authorization header before continuing.
+5. Body limits apply before the OpenAPI validator reads the body. With a document, the default is one MiB. For streaming inputs the limit is enforced as the body is read. A handler that reads its own body must handle `*http.MaxBytesError`.
+6. OpenAPI covers the operation, declared security, parameters and request body. GET routes accept HEAD unless an explicit HEAD operation exists. The original document stays available for rendering, including its published server URLs.
+7. The standard `http.TimeoutHandler` runs before debug logging, `WithTrailingMiddlewares` and your application. Disable it for streaming or upgraded connections. Set explicit timeouts on `http.Server` for network reads and writes.
 
-Pair the router with the `api.InfoHandler` to expose health and documentation
-endpoints on the same multiplexer.
+`WithConfig` replaces the full config, including the default 30-second handler timeout. Use `WithConfigMutator` to change one property. Authorization, proxy authorization, cookies and X-API-Key are always redacted by debug logging. Add custom sensitive header names to `HideHeaders`. Keep sensitive data out of paths.
+
+## Decide which routes to protect
+
+Validate the document once at startup. Declare the same public paths with `security: []` when the document has a global security requirement. A shared bearer token satisfies an OpenAPI HTTP bearer scheme. For API keys, OAuth or per-user tokens, supply a `WithAuthenticationFunc` that inspects the scheme, credentials and scopes. A declared scheme without a matching authenticator fails closed. Public paths skip the shared-token check only for GET and HEAD.
+
+Register application routes on the **inner** handler. Registering another route on the returned outer mux bypasses its middleware. `WithMiddlewareChain` replaces all built-ins and cannot be combined with `WithBearerToken`. Prefer `WithTrailingMiddlewares` for application context and metrics. Keep application-specific errors consistent with `WithResponder`.
+
+[Runnable example](../examples/quotes) · [Request boundary tests](service_test.go) · [Problem details](../responder/README.md)

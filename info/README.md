@@ -1,0 +1,71 @@
+# Service endpoints
+
+[APIWeaver](../README.md) · [Readiness checks](../probe/README.md) · [Executable examples](example_test.go)
+
+Start with `go run ./examples/quotes` from the repository root. Open [the request explorer](http://127.0.0.1:8080/info/openapi.html) and send the sample quote. Change `quantity` to `0` and use the response’s `X-Request-ID` to find the corresponding problem. The [example server](../examples/quotes/main.go) loads and validates the contract once at startup.
+
+## Mount the routes
+
+The following helper accepts a validated OpenAPI provider, an optional AsyncAPI provider, and a service readiness function. Pass `nil` for either document to omit its two endpoints.
+
+```go
+package service
+
+import (
+    "net/http"
+    "time"
+
+    "github.com/drblury/apiweaver/info"
+)
+
+func RegisterInfo(mux *http.ServeMux, version string, ready info.ProbeFunc,
+    requests info.SwaggerProvider, events info.AsyncAPIProvider) {
+    h := info.NewInfoHandler(
+        info.WithInfoProvider(func() any {
+            return map[string]string{"version": version}
+        }),
+        info.WithReadinessChecks(ready),
+        info.WithProbeTimeout(time.Second),
+        info.WithSwaggerProvider(requests),
+        info.WithAsyncAPIProvider(events),
+        info.WithOfflineOpenAPI(),
+        info.WithOfflineAsyncAPI(),
+    )
+    h.Register(mux)
+}
+```
+
+`Register` uses exact `GET` patterns, which also accept `HEAD`. Call it once per mux. Use individual handler methods when the endpoints need different access controls. If a validator wraps the whole mux, include these routes in its contract. Alternatively, register the auxiliary endpoints on an outer mux and mount the validated business routes under it.
+
+| Route | Successful GET | When mounted |
+| --- | --- | --- |
+| `/healthz` | `{"status":"ok"}` after liveness checks | Always |
+| `/readyz` | `{"status":"ready"}` after readiness checks | Always |
+| `/info/status` | `{"status":"HEALTHY"}` without running checks | Always |
+| `/info/version` | Public metadata from `WithInfoProvider`, default `{}` | Always |
+| `/info/openapi.json` · `/info/openapi.html` | HTTP contract and viewer | `WithSwaggerProvider` |
+| `/info/asyncapi.json` · `/info/asyncapi.html` | Event contract and viewer | `WithAsyncAPIProvider` |
+
+Keep credentials and configuration out of metadata. The helper adds no authentication. Restrict access to documentation and version details when they describe private services.
+
+## Wire Hatch and Protoflow
+
+[Hatch](https://github.com/DrBlury/hatch) services with infrastructure endpoints use `info.WithHatchExplorer(projectName)` in place of `WithOfflineOpenAPI()`. Pass `spec.MarshalJSON` and `eventcontract.JSON` as the document providers. The generated application’s `logic.Ready` checks [Protoflow](https://github.com/DrBlury/protoflow) and storage. Register `logic.Ready` once so a single probe request runs each check once.
+
+When both documents are enabled, **Events** and **HTTP API** link the offline viewers. The event viewer shows AsyncAPI 3 send and receive operations, AsyncAPI 2 publish and subscribe operations, message schemas, required fields and examples. Search by address, message, handler or operation. A Hatch message with `x-hatch-operation-id` links directly to the corresponding HTTP operation. The viewer can inspect contracts without sending an event to a broker.
+
+For an ingress under `/dispatch`, set `info.WithBaseURL("/dispatch")` and strip that prefix before requests reach the mux. `WithBaseURL` changes viewer links only. `info.OpenAPISpecURL("/dispatch")` returns `/dispatch/info/openapi.json`, and `info.AsyncAPISpecURL` resolves the event contract the same way.
+
+## Decide how to serve documentation
+
+- Both providers must return a UTF-8 JSON object. Convert YAML before serving and validate the actual contract during startup or CI. The JSON endpoints preserve the provider’s bytes and support conditional GET with `ETag` and `If-None-Match`.
+- The offline viewers use embedded CSS and JavaScript. They fetch documents from the same origin and resolve local references. Bundle external `$ref` targets before returning JSON. An offline viewer still needs the running service.
+- The request explorer supports OpenAPI 3 JSON bodies and path, query and header parameters. It sends real requests beneath the configured prefix. It ignores document server overrides, declines redirects and asks for confirmation before deletion. **Open record** uses a documented GET with a single record ID. The response preview is limited to 1 MiB.
+- Declare bearer authentication with an HTTP `bearer` security scheme. Use `security: []` on public operations. The explorer keeps the bearer token in the current page and substitutes `$API_TOKEN` or `$HATCH_API_TOKEN` in curl commands. Use sample request data when copying commands. Other security schemes need a separate client.
+- The default Stoplight and AsyncAPI React viewers fetch third-party assets. `WithUIType` also supports `UIScalar`, `UISwaggerUI` and `UIRedoc`. To supply your own HTML, use `WithOpenAPITemplate` or `WithAsyncAPITemplate` with an `html/template`. Apply the chosen viewer option last.
+
+## Troubleshoot
+
+A failed check returns `503 application/problem+json`. A missing provider on a manually mounted JSON handler, invalid document, or template execution failure returns `500`. Default responses hide private causes. To collect internal diagnostics, pass a responder configured with `responder.WithErrorReporter` through `info.WithInfoResponder`. Filter sensitive values before recording any error.
+
+Run `go test -race ./info ./probe` to check route registration, cancellation, conditional requests, view rendering and safe failures. The offline OpenAPI viewer derives from the [MIT-licensed Hatch explorer](assets/HATCH-LICENSE.txt).

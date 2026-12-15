@@ -1,22 +1,30 @@
 package router
 
 import (
-	"context"
-	"fmt"
+	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
-	"github.com/getkin/kin-openapi/openapi3filter"
-	oapiMW "github.com/oapi-codegen/nethttp-middleware"
+	"github.com/drblury/apiweaver/responder"
 )
 
-// New returns a new *http.ServeMux configured with the provided handler and options.
+// New builds a router and panics on invalid startup configuration. Applications
+// that report configuration errors at startup should call TryNew.
 func New(apiHandle http.Handler, opts ...Option) *http.ServeMux {
+	mux, err := TryNew(apiHandle, opts...)
+	if err != nil {
+		panic(err)
+	}
+	return mux
+}
+
+// TryNew returns router construction errors without starting any listeners.
+func TryNew(apiHandle http.Handler, opts ...Option) (*http.ServeMux, error) {
 	if apiHandle == nil {
-		panic("router: handler cannot be nil")
+		return nil, errors.New("router: handler cannot be nil")
 	}
 
 	settings := defaultOptions()
@@ -26,10 +34,17 @@ func New(apiHandle http.Handler, opts ...Option) *http.ServeMux {
 		}
 	}
 
-	finalHandler := applyMiddlewares(apiHandle, settings.middlewareChain())
+	chain, err := settings.middlewareChain()
+	if err != nil {
+		return nil, err
+	}
+	finalHandler := applyMiddlewares(apiHandle, chain)
+	if finalHandler == nil {
+		return nil, errors.New("router: middleware returned a nil handler")
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/", finalHandler)
-	return mux
+	return mux, nil
 }
 
 func applyMiddlewares(handler http.Handler, middlewares []Middleware) http.Handler {
@@ -48,25 +63,6 @@ func applyMiddlewares(handler http.Handler, middlewares []Middleware) http.Handl
 	return handler
 }
 
-func oapiMiddleware(swagger *openapi3.T) Middleware {
-	return func(next http.Handler) http.Handler {
-		// Clear out the servers array in the swagger spec, that skips validating
-		// that server names match. We don't know how this thing will be run.
-		swagger.Servers = nil
-
-		// Validate requests against OpenAPI spec
-		validatorOptions := &oapiMW.Options{
-			Options: openapi3filter.Options{
-				AuthenticationFunc: func(c context.Context, input *openapi3filter.AuthenticationInput) error {
-					return nil
-				},
-			},
-		}
-
-		return oapiMW.OapiRequestValidatorWithOptions(swagger, validatorOptions)(next)
-	}
-}
-
 func loggingMiddleware(logger *slog.Logger, quietdownRoutes []string, hideHeaders []string) Middleware {
 	logger.With(
 		"QuietdownRoutes", quietdownRoutes,
@@ -74,17 +70,18 @@ func loggingMiddleware(logger *slog.Logger, quietdownRoutes []string, hideHeader
 	).Debug("Config for logging middleware")
 
 	quietRoutesCopy := cloneStrings(quietdownRoutes)
-	redactedCopy := cloneStrings(hideHeaders)
+	redactedCopy := append(cloneStrings(hideHeaders), "Authorization", "Proxy-Authorization", "X-API-Key", "Cookie", "Set-Cookie")
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !shouldQuietRoute(r.URL.Path, quietRoutesCopy) {
+			if logger.Enabled(r.Context(), slog.LevelDebug) && !shouldQuietRoute(r.URL.Path, quietRoutesCopy) {
 				headers := cloneHeaders(r.Header)
 				redactHeaders(headers, redactedCopy)
 
 				attrs := []any{
 					"Path", r.URL.Path,
 					"Method", r.Method,
+					"requestId", responder.RequestIDFromContext(r.Context()),
 					"Header", headers,
 				}
 
@@ -92,7 +89,7 @@ func loggingMiddleware(logger *slog.Logger, quietdownRoutes []string, hideHeader
 					attrs = append(attrs, "ContentLength", r.ContentLength)
 				}
 
-				logger.With(attrs...).Debug("Request")
+				logger.DebugContext(r.Context(), "Request", attrs...)
 			}
 
 			next.ServeHTTP(w, r)
@@ -100,45 +97,61 @@ func loggingMiddleware(logger *slog.Logger, quietdownRoutes []string, hideHeader
 	}
 }
 
-// corsMiddleware adds CORS headers based on the provided configuration.
+// CORS precedes authentication and OpenAPI validation, including errors.
 func corsMiddleware(cfg CORSConfig) Middleware {
-	headersCopy := cloneStrings(cfg.Headers)
-	methodsCopy := cloneStrings(cfg.Methods)
-	originsCopy := cloneStrings(cfg.Origins)
-
+	headers := strings.Join(cfg.Headers, ",")
+	methods := strings.Join(cfg.Methods, ",")
+	exposed := strings.Join(cfg.ExposedHeaders, ",")
 	return func(next http.Handler) http.Handler {
-		if len(originsCopy) == 0 {
-			return next
-		}
-
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Add("Vary", "Origin")
 			origin := r.Header.Get("Origin")
-			if origin == "" {
-				next.ServeHTTP(w, r)
-				return
-			}
-
-			if allowedOrigin(origin, originsCopy) {
+			allowed := origin != "" && len(r.Header.Values("Origin")) == 1 && allowedOrigin(origin, cfg.Origins)
+			if allowed {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Vary", "Origin")
-			}
-
-			if r.Method == http.MethodOptions {
-				w.Header().Set("Access-Control-Allow-Methods", strings.Join(methodsCopy, ","))
-				w.Header().Set("Access-Control-Allow-Headers", strings.Join(headersCopy, ","))
+				if exposed != "" {
+					w.Header().Set("Access-Control-Expose-Headers", exposed)
+				}
 				if cfg.AllowCredentials {
 					w.Header().Set("Access-Control-Allow-Credentials", "true")
 				}
-				w.WriteHeader(http.StatusOK)
+			}
+			if r.Method != http.MethodOptions || origin == "" {
+				next.ServeHTTP(w, r)
 				return
 			}
-
-			next.ServeHTTP(w, r)
+			w.Header().Add("Vary", "Access-Control-Request-Method")
+			w.Header().Add("Vary", "Access-Control-Request-Headers")
+			if !allowed || !acceptsPreflight(cfg, r) {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			w.Header().Set("Access-Control-Allow-Methods", methods)
+			w.Header().Set("Access-Control-Allow-Headers", headers)
+			if r.Header.Get("Access-Control-Request-Method") != "" {
+				w.WriteHeader(http.StatusNoContent)
+			} else {
+				w.WriteHeader(http.StatusOK)
+			}
 		})
 	}
 }
 
-// timeoutMiddleware adds timeout handling to requests.
+func acceptsPreflight(cfg CORSConfig, r *http.Request) bool {
+	method := r.Header.Get("Access-Control-Request-Method")
+	if method != "" && !slices.Contains(cfg.Methods, method) && !slices.Contains(cfg.Methods, "*") {
+		return false
+	}
+	for _, line := range r.Header.Values("Access-Control-Request-Headers") {
+		for name := range strings.SplitSeq(line, ",") {
+			if !slices.ContainsFunc(cfg.Headers, func(s string) bool { return s == "*" || strings.EqualFold(s, strings.TrimSpace(name)) }) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func timeoutMiddleware(timeout time.Duration) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.TimeoutHandler(next, timeout, "Timeout")
@@ -165,30 +178,12 @@ func shouldQuietRoute(path string, quietdownRoutes []string) bool {
 	return false
 }
 
-func cloneHeaders(src http.Header) http.Header {
-	headers := make(http.Header, len(src))
-	for k, v := range src {
-		copied := make([]string, len(v))
-		copy(copied, v)
-		headers[k] = copied
-	}
+func cloneHeaders(src http.Header) http.Header { return src.Clone() }
 
-	return headers
-}
-
-func redactHeaders(headers http.Header, hideHeaders []string) {
-	for _, header := range hideHeaders {
-		canonical := http.CanonicalHeaderKey(header)
-		values, exists := headers[canonical]
-		if !exists {
-			continue
+func redactHeaders(headers http.Header, hide []string) {
+	for k := range headers {
+		if slices.ContainsFunc(hide, func(h string) bool { return strings.EqualFold(k, h) }) {
+			headers[k] = []string{"[REDACTED]"}
 		}
-
-		redactedLen := 0
-		for _, value := range values {
-			redactedLen += len(value)
-		}
-
-		headers[canonical] = []string{fmt.Sprintf("[REDACTED - %d bytes]", redactedLen)}
 	}
 }

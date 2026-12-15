@@ -1,0 +1,47 @@
+openapi: 3.0.3
+info:
+  title: Quote calculator
+  version: 1.0.0
+  description: Preview an order total without saving an order.
+paths:
+  /quotes:
+    post:
+      operationId: previewQuote
+      summary: Calculate a line total in cents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {quantity: 2, unit_cents: 1590}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quantity, unit_cents]
+              properties:
+                quantity: {type: integer, minimum: 1, maximum: 10000, example: 2}
+                unit_cents: {type: integer, minimum: 0, maximum: 100000000, example: 1590}
+      responses:
+        "200":
+          description: The calculated total
+          headers:
+            X-Request-ID:
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total_cents]
+                properties:
+                  total_cents: {type: integer, format: int64, example: 3180}
+        default:
+          description: An invalid request or an unavailable service
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [title, status, traceId]
+                properties:
+                  title: {type: string}
+                  status: {type: integer}
+                  detail: {type: string}
+                  traceId: {type: string}

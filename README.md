@@ -1,186 +1,112 @@
 # ![APIWeaver](assets/banner.jpg)
 
-**Give every Go endpoint a consistent response.** APIWeaver packages request decoding, JSON errors, readiness probes and OpenAPI routing into independent packages for `net/http` handlers.
+[![Service CI](https://github.com/DrBlury/apiweaver/actions/workflows/ci.yml/badge.svg)](https://github.com/DrBlury/apiweaver/actions/workflows/ci.yml) [![Go reference](https://pkg.go.dev/badge/github.com/drblury/apiweaver.svg)](https://pkg.go.dev/github.com/drblury/apiweaver) [![License](https://img.shields.io/github/license/DrBlury/apiweaver)](LICENSE)
 
-[Install](#install) · [Quick start](#quick-start) · [Examples](#examples) · [Router](#router) · [Development](#development)
+**Build a Go HTTP service you can inspect from the first request.** APIWeaver checks requests against OpenAPI, returns JSON problems with request IDs, serves health checks, and renders interactive HTTP and event documentation. Each package works with `net/http`.
 
-## Start with one endpoint
+[Run the example](#run-the-example) · [Add to a service](#add-to-a-service) · [Connect an event handler](#connect-an-event-handler) · [Upgrade](#upgrading-from-v023) · [Contribute](CONTRIBUTING.md)
 
-Use `responder` to decode a request and return a predictable error when the input is invalid. Add `probe` when the service depends on a database, then expose its version and API documentation with `info`. You can keep your existing router throughout.
+## Run the example
 
-## Packages at a Glance
+With Go 1.25.4 or newer, start the [quote calculator](examples/quotes) from a checkout.
 
-| Package | What it solves |
-| --- | --- |
-| `responder` | JSON rendering, error envelopes, request decoding, metadata + ULIDs. |
-| `info` | Status/version endpoints, OpenAPI + AsyncAPI JSON + HTML viewers, build metadata. |
-| `probe` | Ready-made checks for databases or custom closures wired to HTTP. |
-| `jsonutil` | Tiny helpers around sonic for fast (un)marshalling. |
-| `router` | ServeMux with OpenAPI validation, CORS, timeout, and logging defaults via functional options. |
-
-Each package can be imported independently, keeping binaries trim and focused.
-
-## Install
-
-```bash
-go get github.com/drblury/apiweaver/responder
-go get github.com/drblury/apiweaver/info
-go get github.com/drblury/apiweaver/probe
-go get github.com/drblury/apiweaver/jsonutil
-go get github.com/drblury/apiweaver/router
+```sh
+git clone https://github.com/DrBlury/apiweaver.git
+cd apiweaver
+go run ./examples/quotes
 ```
 
-> Requires Go 1.25.4 or newer, as specified in [go.mod](go.mod).
+Open the [local explorer](http://127.0.0.1:8080/info/openapi.html) and send the sample request. The explorer, schema and handler all run on loopback. You can also use a second terminal.
 
-## Quick Start
+```sh
+curl -i http://127.0.0.1:8080/quotes \
+  -H 'Content-Type: application/json' \
+  -d '{"quantity":2,"unit_cents":1590}'
+```
+
+Expect `200` and `{"total_cents":3180}`. Change `quantity` to `0`. The response is now `400 application/problem+json`. Its `traceId` matches `X-Request-ID` in the response headers. The [HTTP integration test](examples/quotes/main_test.go) exercises the same flow and shutdown. Stop the example with Ctrl+C.
+
+## Add to a service
+
+```sh
+go get github.com/drblury/apiweaver@main
+```
+
+Go records a concrete module version in `go.mod`. Commit it with `go.sum`. Use the import paths in the [working example](examples/quotes/main.go) for the packages you need.
+
+| Package | Start here |
+| --- | --- |
+| [router](router/README.md) | Validate operations, configure CORS and authentication, limit body size and assign request IDs. |
+| [responder](responder/README.md) | Decode one JSON document and separate a public problem from its private cause. |
+| [info](info/README.md) | Mount health, readiness, version and API documents, including two offline explorers. |
+| [probe](probe/README.md) | Check independent dependencies in parallel within a deadline. |
+| [jsonutil](jsonutil) | Use small wrappers around Go’s `encoding/json`. |
+
+### Start with one handler
 
 ```go
-import (
-    "net/http"
-
-    "github.com/drblury/apiweaver/info"
-    "github.com/drblury/apiweaver/probe"
-    "github.com/drblury/apiweaver/responder"
+res := responder.NewResponder(
+    responder.WithStrictJSON(),
+    responder.WithMaxBodyBytes(16 << 10),
 )
-
-resp := responder.NewResponder(
-    responder.WithLogger(logger),
-    responder.WithStatusMetadata(http.StatusBadRequest, responder.Metadata{
-        Level: "warn",
-        Label: "validation",
-    }),
-)
-
-infoHandler := info.NewInfoHandler(
-    info.WithInfoResponder(resp),
-    info.WithBaseURL("https://api.example.com"),
-    info.WithUIType(info.UIScalar), // Choose your preferred OpenAPI UI
-    info.WithInfoProvider(func() any {
-        return map[string]string{
-            "version": version,
-            "commit":  commit,
-        }
-    }),
-    info.WithSwaggerProvider(func() ([]byte, error) {
-        return embeddedSpec, nil
-    }),
-    info.WithReadinessChecks(
-        probe.NewMongoPingProbe(mongoClient, nil),
-    ),
-)
-
 mux := http.NewServeMux()
-mux.HandleFunc("/status", infoHandler.GetStatus)
-mux.HandleFunc("/version", infoHandler.GetVersion)
-mux.HandleFunc("/docs", infoHandler.GetOpenAPIHTML)
-mux.HandleFunc("/openapi.json", infoHandler.GetOpenAPIJSON)
+mux.HandleFunc("POST /labels", func(w http.ResponseWriter, r *http.Request) {
+    var input struct {
+        Label string `json:"label"`
+    }
+    if !res.ReadRequestBody(w, r, &input) {
+        return
+    }
+    if strings.TrimSpace(input.Label) == "" {
+        res.HandleErrors(w, r, responder.PublicError(422, "Enter a label.", nil))
+        return
+    }
+    res.RespondWithJSON(w, r, http.StatusOK, input)
+})
+handler, err := router.TryNew(mux, router.WithResponder(res))
 ```
 
-Share the same `Responder` anywhere you need consistent tracing metadata or
-error semantics (routers, middleware, background workers, etc.).
+Handle `err` before mounting `handler`. To validate a whole API, load and validate your document once at startup and pass it to `router.WithSwagger`. Define every route behind that validator in the document. The quote example mounts the auxiliary endpoints separately.
 
-## Examples
-
-Every package now includes runnable `Example*` functions demonstrating typical
-and optional advanced integrations. Execute them directly via `go test`:
-
-```bash
-go test ./info     -run Example
-go test ./jsonutil -run Example
-go test ./responder -run Example
-go test ./router   -run Example
-go test ./probe    -run Example
-```
-
-Refer to the following table to jump into a concrete scenario:
-
-| Package | Example Highlights |
-| --- | --- |
-| `info` | Wires `InfoHandler` with custom base URL, swagger provider, and probes, then exercises `/healthz` + `/version`. Also demonstrates AsyncAPI support for event-driven APIs. |
-| `jsonutil` | Demonstrates struct marshal/unmarshal plus streaming `Encode`/`Decode`. |
-| `responder` | End-to-end handler showing request decoding, validation, custom error classification, and structured problem payloads. |
-| `router` | Builds a mux with OpenAPI validation, logger, tuned CORS, timeout, and prepend/append middlewares. |
-| `probe` | Covers generic ping probes plus configurable HTTP checks (status windows, request mutators, response validators) via `NewHTTPProbe`. |
-
-The examples double as documentation for `go doc`, so you can read and run them
-without scaffolding a separate binary.
-
-## Router
-
-`router.New` wraps your generated handlers with a configurable middleware
-stack—OpenAPI validation, CORS, per-request timeouts, and structured logging are
-enabled by default and can be reordered or replaced via functional options.
+### Serve both contracts
 
 ```go
-swagger, _ := openapi3.NewLoader().LoadFromFile("./internal/server/_gen/openapi.json")
-
-mux := router.New(
-  generatedHandler,
-  router.WithSwagger(swagger),
-  router.WithLogger(logger),
-  router.WithConfig(router.Config{
-    Timeout: 5 * time.Second,
-    CORS: router.CORSConfig{
-      Origins: []string{"https://app.example.com"},
-      Methods: []string{"GET", "POST"},
-      Headers: []string{"Content-Type", "Authorization"},
-      AllowCredentials: true,
-    },
-    QuietdownRoutes: []string{"/status"},
-    HideHeaders:     []string{"Authorization"},
-  }),
-  router.WithMiddlewares(metricsMiddleware),
+docs := info.NewInfoHandler(
+    info.WithSwaggerProvider(spec.MarshalJSON),
+    info.WithAsyncAPIProvider(eventcontract.JSON),
+    info.WithOfflineOpenAPI(),
+    info.WithOfflineAsyncAPI(),
+    info.WithReadinessChecks(events.Ready),
+    info.WithProbeTimeout(2*time.Second),
 )
-
-http.ListenAndServe(":8080", mux)
+docs.Register(mux)
 ```
 
-Additional helpers (`router.WithTrailingMiddlewares`,
-`router.WithMiddlewareChain`, `router.Without*`) make it easy to blend your own
-middleware with the built-in defaults.
+Each provider is a `func() ([]byte, error)` returning a JSON object. The HTML endpoints live at `/info/openapi.html` and `/info/asyncapi.html`. The corresponding `.json` endpoints serve the contracts. `GET /healthz` reports process health. `GET /readyz` reports whether dependencies can handle work.
 
-## Health, Docs & Probes
+## Connect an event handler
 
-- **HTML docs**: Multiple OpenAPI documentation UIs are supported out of the box:
-  - **Stoplight Elements** (default): `info/assets/stoplight.html`
-  - **Scalar**: Modern, interactive API documentation
-  - **SwaggerUI**: The classic OpenAPI documentation tool
-  - **Redoc**: Clean, responsive OpenAPI documentation
+[Hatch](https://github.com/DrBlury/hatch) generates services that pair APIWeaver with [Protoflow](https://github.com/DrBlury/protoflow). For an existing service, bind the ID once in a router middleware or carry it into the publisher in your handler.
 
-  Use `info.WithUIType()` to select your preferred UI (e.g., `info.WithUIType(info.UIScalar)`).
-- **AsyncAPI docs**: For event-driven APIs, AsyncAPI documentation is also supported:
-  - Use `info.WithAsyncAPIProvider()` to supply your AsyncAPI spec
-  - Use `info.WithAsyncAPITemplate()` for custom HTML templates
-  - Use `info.WithAsyncAPITemplateData()` for custom template data
-  - Default template uses [AsyncAPI React Component](https://github.com/asyncapi/asyncapi-react)
-  - Use `info.AsyncAPISpecURL(baseURL)` helper to construct spec URLs
-- **JSON docs**: Provide a `SwaggerProvider` (or `OpenAPIProvider`) to serve the
-  raw spec alongside the viewer.
-- **Readiness/Liveness**: Compose the built-in probes (`probe` package) or pass
-  your own `func(context.Context) error` implementations. Failures are surfaced
-  via the responder with correlation IDs intact.
-- **Reverse proxies**: set `info.WithBaseURL` so generated links point to the
-  external host.
-
-## Tooling & Generation
-
-- `task gen-api` (from `taskfile.yml`) runs the Dockerised `oapi-codegen`
-  pipeline described in `generate.go` to keep server stubs current.
-- Generated assets and the documentation viewer live under `info/assets/` and
-  are embedded so you can ship a single binary.
-
-## Development
-
-```bash
-# Run unit tests for every package
-go test ./...
-
-# Regenerate OpenAPI-based handlers and assets
-task gen-api
+```go
+id := responder.RequestIDFromContext(r.Context())
+ctx := protoflow.ContextWithCorrelationID(r.Context(), id)
+if err := events.PublishJSON(ctx, "orders.created", order, nil); err != nil {
+    res.HandleErrors(w, r, responder.PublicError(503, "Try again later.", err))
+    return
+}
+res.RespondWithJSON(w, r, http.StatusAccepted, map[string]string{"id": order.ID})
 ```
 
-- Keep `docs.go` (this repo) updated as packages evolve so `go doc` stays
-  helpful.
-- Pair `info` with your router package of choice for validation, logging, or
-  other cross-cutting plugins.
-- Contributions welcome—open an issue or PR before making large changes.
+Use `protoflow.CorrelationIDFromContext(ctx)` in a consumer to trace delivery. Keep the order ID separate so that retries and follow-up HTTP requests can refer to the same order. APIWeaver itself has no broker or Protoflow dependency.
+
+## Upgrading from v0.2.3
+
+- Go’s standard JSON implementation replaces Sonic. HTTP decoding limits input to one MiB and a single document by default. Set matching `WithBodyLimit` and `WithMaxBodyBytes` values for larger payloads. Strict media types and unknown-field checks are opt-in.
+- OpenAPI operations declaring security require an authenticator. Choose `WithBearerToken` for a shared service token or `WithAuthenticationFunc` for your own security scheme. Mark public operations `security: []`.
+- CORS preflight runs ahead of validation. List the origins, methods and headers your frontend uses. Credentialed requests require explicit origins.
+- Unexpected server errors use generic detail. Use `WithErrorReporter` for private diagnostics and `PublicError` for deliberate client messages. Existing callers returning raw 4xx errors should ensure those strings are safe to display.
+- OpenAPI and AsyncAPI providers must return UTF-8 JSON objects. Convert YAML before serving it. The default HTTP probe uses a two-second timeout and stops at redirects. A custom client keeps its configured policy.
+- APIWeaver assigns request IDs by default. Only enable `WithTrustedRequestIDs` behind a trusted proxy that replaces client-provided IDs.
+
+[Development guide](CONTRIBUTING.md) · [MIT license](LICENSE) · [Hatch explorer attribution](info/assets/HATCH-LICENSE.txt)

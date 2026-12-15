@@ -7,10 +7,38 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"time"
 
 	"github.com/drblury/apiweaver/info"
 	"github.com/drblury/apiweaver/probe"
 )
+
+func ExampleInfoHandler_Register() {
+	const requests = `{"openapi":"3.1.0","info":{"title":"Dispatch","version":"1"},"paths":{}}`
+	const events = `{"asyncapi":"3.0.0","info":{"title":"Dispatch events","version":"1"},"channels":{"orders":{"address":"orders.created"}}}`
+
+	mux := http.NewServeMux()
+	handler := info.NewInfoHandler(
+		info.WithInfoProvider(func() any { return map[string]string{"version": "1.0.0"} }),
+		info.WithProbeTimeout(time.Second),
+		info.WithSwaggerProvider(func() ([]byte, error) { return []byte(requests), nil }),
+		info.WithAsyncAPIProvider(func() ([]byte, error) { return []byte(events), nil }),
+		info.WithOfflineOpenAPI(),
+		info.WithOfflineAsyncAPI(),
+	)
+	handler.Register(mux)
+
+	for _, path := range []string{"/info/version", "/info/openapi.html", "/info/asyncapi.html", "/readyz"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		fmt.Println(path, rec.Code, rec.Header().Get("Content-Type"))
+	}
+	// Output:
+	// /info/version 200 application/json
+	// /info/openapi.html 200 text/html
+	// /info/asyncapi.html 200 text/html
+	// /readyz 200 application/json
+}
 
 func ExampleInfoHandler_full() {
 	handler := info.NewInfoHandler(
@@ -35,7 +63,7 @@ func ExampleInfoHandler_full() {
 	fmt.Println(strings.TrimSpace(healthRec.Body.String()))
 
 	versionRec := httptest.NewRecorder()
-	handler.GetVersion(versionRec, httptest.NewRequest(http.MethodGet, "/version", nil))
+	handler.GetVersion(versionRec, httptest.NewRequest(http.MethodGet, "/info/version", nil))
 	fmt.Println(versionRec.Code)
 	fmt.Println(strings.TrimSpace(versionRec.Body.String()))
 
@@ -52,7 +80,7 @@ func ExampleInfoHandler_customTemplate() {
 		info.WithOpenAPITemplate(template.Must(template.New("docs").Parse(`<div>{{.DocsURL}}</div>`))),
 		info.WithOpenAPITemplateData(func(r *http.Request, baseURL string) any {
 			return map[string]string{
-				"DocsURL": baseURL + "/info/openapi.json",
+				"DocsURL": info.OpenAPISpecURL(baseURL),
 			}
 		}),
 	)
@@ -147,7 +175,7 @@ func ExampleInfoHandler_asyncAPICustomTemplate() {
 		info.WithAsyncAPITemplate(template.Must(template.New("events").Parse(`<div>{{.EventsURL}}</div>`))),
 		info.WithAsyncAPITemplateData(func(r *http.Request, baseURL string) any {
 			return map[string]string{
-				"EventsURL": baseURL + "/info/asyncapi.json",
+				"EventsURL": info.AsyncAPISpecURL(baseURL),
 			}
 		}),
 	)

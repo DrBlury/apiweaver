@@ -20,6 +20,15 @@ var openapiHTMLRedoc []byte
 //go:embed assets/asyncapi.html
 var asyncapiHTML []byte
 
+//go:embed assets/asyncapi-offline.html
+var asyncapiOfflineHTML string
+
+//go:embed assets/openapi-offline.html
+var openapiOfflineHTML string
+
+//go:embed assets/HATCH-LICENSE.txt
+var hatchLicense string
+
 // UIType specifies which OpenAPI documentation UI to use.
 type UIType string
 
@@ -49,6 +58,12 @@ var (
 	)
 	templateAsyncAPI = template.Must(
 		template.New("asyncapi").Parse(string(asyncapiHTML)),
+	)
+	templateAsyncAPIOffline = template.Must(
+		template.New("asyncapi-offline").Parse(asyncapiOfflineHTML),
+	)
+	templateOpenAPIOffline = template.Must(
+		template.New("openapi-offline").Parse(openapiOfflineHTML),
 	)
 )
 

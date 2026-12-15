@@ -2,37 +2,59 @@ name: Service CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main, "feature/**"]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
-env:
-  GO_VERSION_FILE: go.mod
+permissions:
+  contents: read
+
+concurrency:
+  group: apiweaver-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  go_module:
-    name: Lint & Build Go Module
-    runs-on: ubuntu-latest
+  test:
+    name: Go ${{ matrix.go }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, go: "1.25.4", flags: "-race"}
+          - {os: ubuntu-latest, go: "1.26.x", flags: "-race"}
+          - {os: ubuntu-latest, go: "1.27.x", flags: "-race"}
+          - {os: macos-latest, go: "1.26.x", flags: ""}
+          - {os: windows-latest, go: "1.26.x", flags: ""}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5.0.0
-
-      - name: Set up Go
-        uses: actions/setup-go@v6.0.0
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
-          go-version-file: ${{ env.GO_VERSION_FILE }}
-          cache: true
+          go-version: ${{ matrix.go }}
+      - run: go mod download
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -count=1 -timeout=5m -cover ${{ matrix.flags }} ./...
+      - run: go build -mod=readonly ./...
+      - name: Verify formatting and dependencies
+        if: matrix.os == 'ubuntu-latest' && matrix.go == '1.26.x'
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            echo "$files"
+            exit 1
+          fi
+          go mod tidy -diff
 
-      - name: Download modules
-        working-directory: .
-        run: go mod download
-
-      - name: Run golangci-lint
-        uses: ./.github/actions/run-golangci-lint
-
-      - name: Build Go module
-        working-directory: .
-        run: go build ./...
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.x"
+      - uses: ./.github/actions/run-golangci-lint

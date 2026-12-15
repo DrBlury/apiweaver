@@ -1,6 +1,8 @@
 package responder
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 )
@@ -43,6 +45,9 @@ type Responder struct {
 	log             *slog.Logger
 	statusMetadata  map[int]statusMeta
 	errorClassifier ErrorClassifierFunc
+	bodyLimit       int64
+	strictJSON      bool
+	report          func(context.Context, int, error)
 }
 
 // NewResponder constructs a Responder with default status metadata and the
@@ -51,6 +56,7 @@ type Responder struct {
 func NewResponder(opts ...ResponderOption) *Responder {
 	r := &Responder{
 		log:            slog.Default(),
+		bodyLimit:      DefaultMaxBodyBytes,
 		statusMetadata: defaultStatusMetadata(),
 	}
 	for _, opt := range opts {
@@ -87,9 +93,6 @@ func WithStatusMetadata(status int, meta StatusMetadata) ResponderOption {
 			r.statusMetadata = make(map[int]statusMeta)
 		}
 		level := meta.LogLevel
-		if level == 0 {
-			level = slog.LevelError
-		}
 		title := meta.Title
 		if title == "" {
 			title = http.StatusText(status)
@@ -120,6 +123,10 @@ func (r *Responder) logger() *slog.Logger {
 }
 
 func (r *Responder) classifyError(err error) (int, bool) {
+	var public *publicError
+	if errors.As(err, &public) {
+		return public.status, true
+	}
 	if r.errorClassifier == nil {
 		return 0, false
 	}
