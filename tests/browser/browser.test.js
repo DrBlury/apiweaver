@@ -31,7 +31,7 @@ async function quote(page) {
   await page.goto(origin + "/info/openapi.html");
   await page.locator("#body").waitFor();
   assert.equal(await page.locator("#project").innerText(), "Quote calculator");
-  assert.equal(await page.locator("#topic-link, #events-link").count(), 0);
+  assert.equal(await page.locator("#topic-link, #events-link, #trace").count(), 0);
   assert.equal(await page.locator("#token").isVisible(), false);
   await page.locator("#send").click();
   await page.locator("#status").filter({ hasText: "200" }).waitFor();
@@ -118,6 +118,7 @@ async function operationReceipts(page, slow) {
   const delivery = page.locator("#delivery");
   const follow = page.locator("#follow");
   const writes = [], errors = [];
+  let submissionID = "original";
   let mode = "offline", pending = slow, reads = 0, location = "/operations/job-7";
   page.on("pageerror", e => errors.push(e.message));
   await page.route(shop + "/warehouses/sample/commands", route => {
@@ -133,7 +134,7 @@ async function operationReceipts(page, slow) {
       headers: {
         Location: location, "Hatch-Event": "queued", "X-Request-ID": replay ? "retry" : "original",
         ...(replay && { "Idempotency-Replayed": "true" }),
-        ...(mode !== "unverified" && { "Hatch-Submission-ID": "original" }),
+        ...(mode !== "unverified" && { "Hatch-Submission-ID": submissionID }),
       },
       json: { id: "job-7", state: ["applied", "rejected"].includes(mode) ? mode : "pending" },
     });
@@ -204,6 +205,10 @@ async function operationReceipts(page, slow) {
   assert.match(headers, /Hatch-Submission-ID original/);
   assert.match(headers, /Idempotency-Replayed true/);
   assert.match(headers, /X-Request-ID retry/);
+  const trace = page.locator("#trace-command");
+  assert.equal(await trace.textContent(), "hatch trace original");
+  await page.locator("#copy-trace").click();
+  assert.equal(await page.evaluate(() => window.copiedCommand), "hatch trace original");
   assert.equal(reads, 0, "receipt GET requires an explicit click");
   await follow.click();
   if (slow) {
@@ -215,16 +220,19 @@ async function operationReceipts(page, slow) {
   }
   await delivery.filter({ hasText: "matches the original request ID" }).waitFor();
   assert.ok(reads > 1, "expected GET retry on a pending 202");
+  assert.equal(await trace.textContent(), "hatch trace original");
   assert.equal(writes.length, 3);
   assert.equal(await page.locator("#topic-link").getAttribute("href"), shop + "/info/asyncapi.html#inventory.commands");
   await back();
   assert.equal(await key.inputValue(), first);
+  assert.equal(await trace.textContent(), "", "trace survived a route change");
   mode = "applied";
   await submit(200);
   assert.match(await delivery.innerText(), /Key reused.*applied/);
   mode = "conflict";
   await submit(409);
   assert.match(await delivery.innerText(), /different command/);
+  assert.equal(await trace.textContent(), "");
   assert.equal(await key.inputValue(), first);
   await page.locator("#new-key").click();
   const next = await key.inputValue();
@@ -249,6 +257,7 @@ async function operationReceipts(page, slow) {
   mode = "unverified";
   await submit(200);
   assert.match(await delivery.innerText(), /cannot be verified/);
+  assert.equal(await trace.isVisible(), false, "used the retry ID instead of the submission ID");
   assert.equal(writes.at(-1), supplied);
   await follow.click();
   await delivery.filter({ hasText: "Could not match" }).waitFor();
@@ -264,6 +273,48 @@ async function operationReceipts(page, slow) {
     await submit(200);
     assert.equal(await follow.isVisible(), false, "unexpected link for " + location);
   }
+
+  for (submissionID of ["two words", "a;echo", "--help", "demo-token", "suffix-demo-token", "x".repeat(257)]) {
+    await submit(200);
+    assert.equal(await trace.isVisible(), false, "unexpected trace for an unsafe identifier");
+  }
+  const beforeRestore = writes.length;
+  const checkRestored = async () => {
+    await key.waitFor();
+    assert.equal(await key.inputValue(), "", "returning to a command silently rotated its key");
+    assert.equal(await page.locator("#token").inputValue(), "");
+    assert.equal(await page.locator("#history").isVisible(), false);
+    await page.locator("#reset").click();
+    assert.equal(await key.inputValue(), "", "Reset silently generated a new command");
+    await page.evaluate(() => { window.location.hash = "submit"; });
+    await page.locator("#operation").filter({ hasText: "submit" }).waitFor();
+    await back();
+    assert.equal(await key.inputValue(), "", "changing operations silently generated a new command");
+    assert.match(await page.locator("#key-help").innerText(), /Re-enter the original key/);
+    await page.locator("#token").fill("demo-token");
+    await page.locator("#send").click();
+    assert.ok(await key.evaluate(input => input.validity.valueMissing));
+    await page.locator("#new-key").click();
+    const fresh = await key.inputValue();
+    assert.match(fresh, /^[a-f0-9]{32}$/);
+    await page.locator("#reset").click();
+    assert.equal(await key.inputValue(), fresh);
+    await key.fill(supplied);
+    assert.equal(writes.length, beforeRestore, "restoring a page must never submit a command");
+  };
+  // Exercise cached restoration even in browsers that only load a new
+  // document for Back. Then test real navigation and an explicit reload.
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await checkRestored();
+  await page.locator("#events-link").click();
+  await page.locator("#address").waitFor();
+  await page.goBack();
+  await checkRestored();
+  await page.reload();
+  await checkRestored();
   assert.deepEqual(errors, []);
 }
 

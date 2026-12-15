@@ -78,6 +78,8 @@ A message links back to each HTTP operation that produces it. If Hatch supplies 
 
 For async submissions with a local `Location` and a declared GET operation, **Open receipt** checks the record ID and compares its `correlation_id` to the original submission ID. The explorer retries a pending 202 for a few seconds. A GET operation that declares 202 treats a 404 as a missing record. Older receipt endpoints use 404 while a worker creates the record, so the explorer retries those reads. If the receipt is still pending, send the same GET again. The explorer keeps the comparison and never automatically replays the POST.
 
+In a Hatch project with Protoflow operations, combine `info.WithHatchExplorer(name)` with `info.WithHatchTrace()`. Choose **Copy trace command** after an accepted publishing request or a matched receipt. Run the displayed `hatch trace` command inside the service directory. It uses the original submission ID even on a replay. The browser needs no dashboard credentials. The service must propagate that ID to the worker. A process restart or heavy traffic can remove the request from the recent event window.
+
 Choose **Originating event** on the receipt to open the topic the original POST published. Editing the record ID, resetting the form or choosing another route cancels polling and clears the link to the submission.
 
 Hatch adds the following optional extensions. A standard OpenAPI or AsyncAPI document works without them.
@@ -109,7 +111,9 @@ parameters:
     schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'}
 ```
 
-The explorer generates an editable key for the required header. After a timeout, retry with the **same key, scope and body**. **Stop waiting** cancels the browser's wait. The service may already have accepted the command. Reset restores the example fields and retains the key. Choose **New key** for a separate command. To copy the selected key with a client example, choose **Include request data** first. Keep a private copy of the key if you need to retry after leaving the page.
+The explorer generates an editable key for the required header on a fresh visit. After a timeout, retry with the **same key, scope and body**. **Stop waiting** cancels the browser's wait. The service may already have accepted the command. Reset restores the example fields and retains the current key. To copy the selected key with a client example, choose **Include request data** first.
+
+Keep a private copy of the key if you may need it later. Leaving the page clears it. When you reload or return using browser history, the previous command's key stays blank, including after Reset. Re-enter the original key to retry. Choose **New key** only for a separate command.
 
 Your service must store the result for each key and reject reuse with different input. A new command returns 202 and a local `Location` such as `/operations/job-7`. The explorer extracts only the ID and builds a same-origin GET from the declared path. The path must have a fixed prefix ending in `/{id}`. An absolute URL, query string or unrelated location cannot trigger a follow-up.
 

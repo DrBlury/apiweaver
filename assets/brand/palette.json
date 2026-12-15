@@ -1,0 +1,11 @@
+{
+  "name": "APIWeaver",
+  "colors": {
+    "ink": "#21163B",
+    "paper": "#F6F1FF",
+    "night": "#100E1D",
+    "highlight": "#FCF9FF",
+    "accent": "#B68BFF",
+    "secondary": "#E7D7FF"
+  }
+}

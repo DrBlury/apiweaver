@@ -56,6 +56,7 @@ type InfoHandler struct {
 	asyncapiTemplate     *template.Template
 	asyncapiDataProvider AsyncAPITemplateDataProvider
 	hatchExplorer        bool
+	hatchTrace           bool
 	probeTimeout         time.Duration
 	livenessChecks       []ProbeFunc
 	readinessChecks      []ProbeFunc
@@ -199,6 +200,13 @@ func WithHatchExplorer(projectName string) InfoOption {
 	return withExplorer(projectName, true)
 }
 
+// WithHatchTrace enables the trace command on a Hatch explorer when the
+// application has an operations dashboard. The browser never opens that
+// dashboard or asks for its credentials. The command runs in the project.
+func WithHatchTrace() InfoOption {
+	return func(ih *InfoHandler) { ih.hatchTrace = true }
+}
+
 func withExplorer(projectName string, hatch bool) InfoOption {
 	return func(ih *InfoHandler) {
 		ih.openapiTemplate = templateOpenAPIOffline
@@ -208,6 +216,7 @@ func withExplorer(projectName string, hatch bool) InfoOption {
 				"BaseURL":     baseURL,
 				"ProjectName": projectName,
 				"Hatch":       hatch,
+				"HatchTrace":  hatch && ih.hatchTrace,
 				"HasAsyncAPI": ih.asyncapiProvider != nil,
 				"License":     hatchLicense,
 			}

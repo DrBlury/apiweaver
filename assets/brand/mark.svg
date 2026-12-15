@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" width="512" height="512" viewBox="0 0 512 512">
+<title>APIWeaver mark</title>
+<defs>
+ <linearGradient id="lilac" x1="20%" x2="75%" y1="0%" y2="100%"><stop stop-color="#b079ff"/><stop offset=".5" stop-color="#c181ff"/><stop offset="1" stop-color="#9956f0"/></linearGradient>
+ <linearGradient id="under" x1="10%" y1="80%" x2="80%" y2="20%"><stop stop-color="#9653eb"/><stop offset=".64" stop-color="#51219e"/><stop offset="1" stop-color="#130c2a"/></linearGradient>
+ <linearGradient id="bound" x1="100%" y1="60%" x2="5%" y2="40%"><stop stop-color="#a56cec"/><stop offset=".4" stop-color="#602ea1"/><stop offset="1" stop-color="#160928"/></linearGradient>
+ <linearGradient id="fold" x1="50%" y1="100%" x2="50%" y2="20%"><stop stop-color="#a45bff"/><stop offset=".35" stop-color="#431d71"/><stop offset="1" stop-color="#160d2b"/></linearGradient>
+ <linearGradient id="arc" x1="0%" x2="98%" y1="50%" y2="50%"><stop stop-color="#ba76ff"/><stop offset=".4" stop-color="#af6aff"/><stop offset=".78" stop-color="#ad62fb"/><stop offset="1" stop-color="#d090ff"/></linearGradient>
+ <linearGradient id="bar" x1="9%" x2="95%" y1="70%" y2="14%"><stop stop-color="#c682ff"/><stop offset=".66" stop-color="#a466ff"/><stop offset=".88" stop-color="#7844d3"/><stop offset="1" stop-color="#351e64"/></linearGradient>
+
+</defs><g transform="translate(-1358 -617) scale(3)"><g transform="translate(57 -1)">
+ <path fill="url(#under)" d="M426 272L451 228Q455 221 462 222L479 231L455 272Z"/>
+ <path fill="url(#bound)" d="M521 297L534 273L561 319Q563 325 558 331H541Z"/>
+ <path fill="url(#fold)" d="M421 361L442 324L462 362H429Q425 362 421 361Z"/>
+ <path fill="url(#lilac)" d="M454 224Q456 222 463 222H498Q506 222 509 228L532 271Q537 279 532 288L515 319H486L499 294Q500 291 498 288L464 230Q460 223 454 224Z"/>
+ <path fill="url(#arc)" d="M442 321L460 308L470 325H553Q560 325 561 322Q561 328 558 332L544 355Q540 361 533 361H478Q465 361 459 351Z"/>
+ <path fill="url(#bar)" d="M421 360Q419 356 423 350L439 322L488 293L481 280H430Q422 280 418 286L402 317Q399 323 402 329Z"/>
+</g></g>
+</svg>

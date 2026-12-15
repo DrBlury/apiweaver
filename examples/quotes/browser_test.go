@@ -47,7 +47,7 @@ func receiptExplorer() http.Handler {
 	}`
 	mux := http.NewServeMux()
 	info.NewInfoHandler(
-		info.WithBaseURL("/shop"), info.WithHatchExplorer("Shop"), info.WithOfflineAsyncAPI(),
+		info.WithBaseURL("/shop"), info.WithHatchExplorer("Shop"), info.WithHatchTrace(), info.WithOfflineAsyncAPI(),
 		info.WithSwaggerProvider(func() ([]byte, error) { return []byte(openapi), nil }),
 		info.WithAsyncAPIProvider(func() ([]byte, error) { return []byte(asyncapi), nil }),
 	).Register(mux)

@@ -1,19 +1,19 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="assets/banner.jpg">
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/brand/banner.svg">
     <img src="assets/banner.gif" width="100%" alt="APIWeaver · Studio light moves across a silver and violet ribbon knot">
   </picture>
 </h1>
 
-[![Service CI](https://github.com/DrBlury/apiweaver/actions/workflows/ci.yml/badge.svg)](https://github.com/DrBlury/apiweaver/actions/workflows/ci.yml) [![Go reference](https://pkg.go.dev/badge/github.com/drblury/apiweaver.svg)](https://pkg.go.dev/github.com/drblury/apiweaver) [![License](https://img.shields.io/github/license/DrBlury/apiweaver)](LICENSE)
+[![Service CI](https://github.com/DrBlury/apiweaver/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DrBlury/apiweaver/actions/workflows/ci.yml) [![Go reference](https://pkg.go.dev/badge/github.com/drblury/apiweaver.svg)](https://pkg.go.dev/github.com/drblury/apiweaver) [![License](https://img.shields.io/github/license/DrBlury/apiweaver)](LICENSE)
 
-**Build a Go HTTP service you can inspect from the first request.** APIWeaver checks requests against OpenAPI, returns JSON problems with request IDs, serves health checks, and renders interactive HTTP and event documentation. Each package works with `net/http`.
+**Build an HTTP API in Go and try it from the same service.** APIWeaver validates requests against OpenAPI, returns JSON problems with request IDs and serves interactive HTTP and event documentation. Bring a `net/http` handler and choose the packages you need.
 
-[Run the example](#run-the-example) · [Add to a service](#add-to-a-service) · [Connect an event handler](#connect-an-event-handler) · [Upgrade](#upgrading-from-v023) · [Contribute](CONTRIBUTING.md)
+[Run the example](#run-the-example) · [Explore an API](#explore-an-api) · [Add to a service](#add-to-a-service) · [Connect an event handler](#connect-an-event-handler) · [Upgrade](#upgrading-from-v023) · [Brand kit](assets/brand)
 
 ## Run the example
 
-With Go 1.25.4 or newer, start the [quote calculator](examples/quotes) from a checkout.
+Start the [quote calculator](examples/quotes) with Go 1.25.4 or newer. It binds to loopback and needs no broker or database.
 
 ```sh
 git clone https://github.com/DrBlury/apiweaver.git
@@ -21,7 +21,7 @@ cd apiweaver
 go run ./examples/quotes
 ```
 
-Open the [local explorer](http://127.0.0.1:8080/info/openapi.html) and send the sample request. The explorer, schema and handler all run on loopback. You can also use a second terminal.
+Open the [local explorer](http://127.0.0.1:8080/info/openapi.html) and choose **Send request**. Or send the same order from a second terminal.
 
 ```sh
 curl -i http://127.0.0.1:8080/quotes \
@@ -29,9 +29,19 @@ curl -i http://127.0.0.1:8080/quotes \
   -d '{"quantity":2,"unit_cents":1590}'
 ```
 
-Expect `200` and `{"total_cents":3180}`. Change `quantity` to `0`. The response is now `400 application/problem+json`. Its `traceId` matches `X-Request-ID` in the response headers. The [HTTP integration test](examples/quotes/main_test.go) exercises the same flow and shutdown. Stop the example with Ctrl+C.
+[![Two units at 1590 cents return 3180. Zero units return an HTTP 400 problem with a trace ID.](assets/brand/workflow.svg)](examples/quotes/main_test.go)
 
-![The quote calculator running in APIWeaver’s offline explorer with two units totaling 3180 cents](assets/quote-calculator.png)
+The first response is `200` with `{"total_cents":3180}`. Change `quantity` to `0`. The [validation problem](assets/quote-problem.png) now has status `400` and its `traceId` matches `X-Request-ID`. Use that ID to find the matching log entry. Stop with Ctrl+C.
+
+## Explore an API
+
+[![A request and its 3180-cent response in the bundled HTTP explorer](assets/quote-calculator.png)](info/README.md#explore-a-large-contract)
+
+- Press `/` to search by method, path, operation, parameter or topic. Open a result with Enter. Sending the request is a separate action.
+- Copy a curl, Node.js or Python example. It uses placeholders by default. **Include request data** copies real parameter values and the body once, so check the contents first. The example reads its bearer credential from the environment.
+- Reopen a recent operation without repeating a write. The page retains up to twelve route templates, timings and statuses. Reloading clears that history.
+
+The [embedded viewers](info/README.md#decide-how-to-serve-documentation) load the contracts from the running service. Enable both offline options to avoid external viewer assets. The default viewers use third-party assets.
 
 ## Add to a service
 
@@ -39,15 +49,15 @@ Expect `200` and `{"total_cents":3180}`. Change `quantity` to `0`. The response 
 go get github.com/drblury/apiweaver@main
 ```
 
-Go records a concrete module version in `go.mod`. Commit it with `go.sum`. Use the import paths in the [working example](examples/quotes/main.go) for the packages you need.
+Commit the resolved module version in `go.mod` and `go.sum`. The [working server](examples/quotes/main.go) loads and validates the contract once at startup, mounts the business routes behind the validator and serves the auxiliary endpoints separately.
 
-| Package | Start here |
-| --- | --- |
-| [router](router/README.md) | Validate operations, configure CORS and authentication, limit body size and assign request IDs. |
-| [responder](responder/README.md) | Decode one JSON document and separate a public problem from its private cause. |
-| [info](info/README.md) | Mount health, readiness, version and API documents, including two offline explorers. |
-| [probe](probe/README.md) | Check independent dependencies in parallel within a deadline. |
-| [jsonutil](jsonutil) | Use `jsonutil.ValidDocument` to check fixtures for duplicate keys and invalid UTF-8 before decoding. |
+| Package | Responsibility | Verification |
+| --- | --- | --- |
+| [router](router/README.md) | OpenAPI validation, bearer authentication, CORS, body limits and request IDs | [HTTP tests](router/service_test.go) |
+| [responder](responder/README.md) | Decode one JSON document and separate client-facing errors from private causes | [Response tests](responder/contract_test.go) |
+| [info](info/README.md) | Health and readiness routes, version information, OpenAPI and AsyncAPI documents | [Examples](info/example_test.go) |
+| [probe](probe/README.md) | Run dependency checks within a deadline | [Group tests](probe/group_test.go) |
+| [jsonutil](jsonutil) | Reject duplicate keys and invalid UTF-8 before decoding a JSON fixture | [Validation tests](jsonutil/valid_test.go) |
 
 ### Start with one handler
 
@@ -89,11 +99,11 @@ docs := info.NewInfoHandler(
 docs.Register(mux)
 ```
 
-Each provider is a `func() ([]byte, error)` returning a JSON object. The HTML endpoints live at `/info/openapi.html` and `/info/asyncapi.html`. The corresponding `.json` endpoints serve the contracts. `GET /healthz` reports process health. `GET /readyz` reports whether dependencies can handle work.
+Each provider is a `func() ([]byte, error)` returning a JSON object. The HTML endpoints live at `/info/openapi.html` and `/info/asyncapi.html`. The corresponding `.json` endpoints serve the contracts. `GET /healthz` reports process health. `GET /readyz` runs the configured readiness checks. Protect private documentation at the router or ingress.
 
 ## Connect an event handler
 
-[Hatch](https://github.com/DrBlury/hatch) generates services that pair APIWeaver with [Protoflow](https://github.com/DrBlury/protoflow). For an existing service, bind the ID once in a router middleware or carry it into the publisher in your handler.
+[Hatch](https://github.com/DrBlury/hatch) generates services that pair APIWeaver with [Protoflow](https://github.com/DrBlury/protoflow). For an existing service, bind the ID in the handler or in `router.WithTrailingMiddlewares`. A middleware added with `WithMiddlewares` runs before the built-in ID assignment.
 
 ```go
 id := responder.RequestIDFromContext(r.Context())
@@ -107,19 +117,25 @@ res.RespondWithJSON(w, r, http.StatusAccepted, map[string]string{"id": order.ID}
 
 Use `protoflow.CorrelationIDFromContext(ctx)` in a consumer to trace delivery. Keep the order ID separate so that retries and follow-up HTTP requests can refer to the same order. APIWeaver itself has no broker or Protoflow dependency.
 
-The [offline event explorer](info/README.md#follow-a-request) links an HTTP operation to the topic it publishes. Follow the downstream handler, inspect an example and copy a command to exercise the handler locally.
+[![Hatch service in APIWeaver’s event viewer. The pricing handler reads orders.created and forwards to orders.priced.](assets/order-events.png)](info/README.md#follow-a-request)
 
-For asynchronous commands, [declare the receipt route](info/README.md#retry-a-command). The HTTP explorer keeps the same idempotency key across retries and checks the final receipt against the original submission ID.
+The **Connected channels** view shows declared inputs, destinations and cycles. It follows up to five hops in each direction. Inspect the example or copy a local `hatch try` command to exercise the handler. For observed deliveries, enable [Hatch tracing](info/README.md#follow-a-request) and run the trace command in your service directory.
 
-![Generated order event contract with publisher, consumer, next channel and replay command](assets/order-events.png)
+### Retry a command
+
+[Declare a receipt route](info/README.md#retry-a-command) and store idempotency keys in your service. Retry an ambiguous submission with the same scope, key and body. The browser polls the receipt with GET and compares the original submission ID. After a reload, re-enter the previous key to retry. Choose **New key** for a separate command.
 
 ## Upgrading from v0.2.3
 
-- Go’s standard JSON implementation replaces Sonic. HTTP decoding limits input to one MiB and a single document by default. Set matching `WithBodyLimit` and `WithMaxBodyBytes` values for larger payloads. For documented JSON request bodies, the router rejects invalid UTF-8 and duplicate object keys before the handler runs. Strict media types and unknown-field checks on standalone decoders are opt-in.
-- OpenAPI operations declaring security require an authenticator. Choose `WithBearerToken` for a shared service token or `WithAuthenticationFunc` for your own security scheme. Mark public operations `security: []`.
+- Go’s standard JSON implementation replaces Sonic. The responder limits input to one MiB and a single document by default. Set matching `WithBodyLimit` and `WithMaxBodyBytes` values for larger payloads. For documented JSON request bodies, the router rejects invalid UTF-8 and duplicate object keys before the handler runs. Strict media types and unknown-field checks on standalone decoders are opt-in.
+- OpenAPI operations declaring security require an authenticator. Choose `WithBearerToken` for a shared service token or `WithAuthenticationFunc` for your own security scheme. To exempt a public GET or HEAD route from a global bearer policy, declare `security: []` **and** list its exact path in `WithBearerToken`.
 - CORS preflight runs ahead of validation. List the origins, methods and headers your frontend uses. Credentialed requests require explicit origins.
 - Unexpected server errors use generic detail. Use `WithErrorReporter` for private diagnostics and `PublicError` for deliberate client messages. Existing callers returning raw 4xx errors should ensure those strings are safe to display.
 - OpenAPI and AsyncAPI providers must return UTF-8 JSON objects. Convert YAML before serving it. The default HTTP probe uses a two-second timeout and stops at redirects. A custom client keeps its configured policy.
 - APIWeaver assigns request IDs by default. Only enable `WithTrustedRequestIDs` behind a trusted proxy that replaces client-provided IDs.
 
-[Development guide](CONTRIBUTING.md) · [Render the animated knot](tools/banner) · [MIT license](LICENSE) · [Hatch explorer attribution](info/assets/HATCH-LICENSE.txt)
+## Verify a change
+
+Run `go test -race -count=1 ./...`. The [browser checks](tests/browser/browser.test.js) run the quote service, then model delayed receipts, retries, history restoration and missing IDs under a URL prefix. The [development guide](CONTRIBUTING.md) explains how to run all three browser engines and try a real generated service.
+
+[Brand kit](assets/brand) · [Render the animated knot](tools/banner) · [MIT license](LICENSE) · [Hatch explorer attribution](info/assets/HATCH-LICENSE.txt)

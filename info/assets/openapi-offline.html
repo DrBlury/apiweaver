@@ -68,6 +68,10 @@
       #headers span { min-width: 0; overflow-wrap: anywhere; font: 12px/1.6 var(--mono) }
       #delivery.good { color: var(--green) }
       #delivery.error { color: var(--warn) }
+      #trace { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px }
+      #trace .head { align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px }
+      #trace code { display: block; color: var(--green); overflow-wrap: anywhere; font-size: 13px; user-select: all }
+      #trace p { margin-top: 7px; font-size: 12px }
       #follow { margin-top: 14px; color: var(--accent) }
       #body-tools { margin-top: 12px; font: 12px/1.5 var(--mono) }
       #view-mode { font-size: 12px; padding: 5px 8px }
@@ -192,6 +196,13 @@
           </div>
           <pre id="output" tabindex="0" hidden></pre>
           <button id="follow" type="button" hidden>Open record →</button>
+          {{if .HatchTrace}}
+          <div id="trace" hidden>
+            <div class="head"><strong>Follow in Protoflow</strong><button type="button" id="copy-trace">Copy trace command</button></div>
+            <code id="trace-command"></code>
+            <p id="trace-result" role="status" class="note"></p>
+          </div>
+          {{end}}
         </section>
         </div>
         <details id="history" class="panel" hidden>
@@ -391,7 +402,33 @@
           $("idempotency-key").disabled = busy;
         }
       }
+      // The GET request for a receipt has a different request ID. Offer only
+      // the original submission ID after the receipt has been matched.
+      function showTrace(id) {
+        const panel = $("trace");
+        if (!panel) return;
+        panel.hidden = true;
+        $("copy-trace").onclick = null;
+        $("trace-command").textContent = "";
+        $("trace-result").textContent = "";
+        if (!id || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,255}$/.test(id)) return;
+        const line = "hatch trace " + id;
+        $("trace-command").textContent = line;
+        $("trace-result").textContent = "Run in the service directory to see recent message deliveries.";
+        panel.hidden = false;
+        $("copy-trace").onclick = async () => {
+          let result;
+          try {
+            await navigator.clipboard.writeText(line);
+            result = "Copied. Paste into a terminal in the service directory.";
+          } catch {
+            result = "Select the command above to copy it manually.";
+          }
+          if ($("trace-command").textContent === line) $("trace-result").textContent = result;
+        };
+      }
       function clearResponse() {
+        showTrace();
         controller?.abort();
         controller = null;
         receipt = null;
@@ -410,21 +447,33 @@
       }
       // One editable key per operation, kept only in this page. A retry or
       // form reset must never turn an ambiguous failure into a second write.
+      // History traversal can load a fresh document instead of restoring the
+      // page cache. In that case there is no record of which keys were in use.
+      const navigation = performance.getEntriesByType("navigation")[0]?.type;
+      const returning = navigation === "back_forward" || navigation === "reload";
       function keyField(op, label, input) {
         const generate = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
           b => b.toString(16).padStart(2, "0")).join("");
         const group = node("div", "", "key-field");
-        const help = node("p", "Retry the same request with this key. Choose New key for a separate command.", "note");
+        const help = node("p", "", "note");
         help.id = "key-help";
+        const explain = () => {
+          help.textContent = input.value
+            ? "Retry the same request with this key. Choose New key for a separate command."
+            : "Re-enter the original key to retry or choose New key for a separate command.";
+        };
         const refresh = node("button", "New key");
         refresh.type = "button";
         refresh.id = "new-key";
         input.id = "idempotency-key";
         input.autocapitalize = "off";
         input.setAttribute("aria-describedby", help.id);
-        input.value = op.key ??= generate();
+        op.key ??= returning ? "" : generate();
+        input.value = op.key;
+        explain();
         input.oninput = () => {
           op.key = input.value;
+          explain();
           clearResponse();
           feedback("");
         };
@@ -638,19 +687,14 @@
         if (selected) clearResponse();
         clearHistory();
         $("token").value = "";
-        for (const op of operations) delete op.key;
+        // Empty means a key was previously in use. Preserve that distinction
+        // from a first visit without storing any key in the page cache.
+        for (const op of operations) if (op.key !== undefined) op.key = "";
         $("body").value = "";
         for (const {input} of params) input.value = "";
       });
       window.addEventListener("pageshow", event => {
-        if (!event.persisted || !selected) return;
-        select(selected);
-        // A restored tab must never silently turn a retry into a new write.
-        if ($("idempotency-key")) {
-          delete selected.key;
-          $("idempotency-key").value = "";
-          feedback("Re-enter the original key to retry or choose New key for a separate command.");
-        }
+        if (event.persisted && selected) select(selected);
       });
 
       // A Location is only a hint for an explicit GET in this contract. Never fetch the header URL.
@@ -865,6 +909,7 @@
         if (controller) return;
         let pending;
         const following = receipt;
+        showTrace();
         $("delivery").hidden = true;
         try {
           const { url, init } = request();
@@ -914,12 +959,16 @@
           const saved = present(body, redact, reads);
           const replayed = response.headers.get("Idempotency-Replayed")?.toLowerCase() === "true";
           deliveryStatus(following, response, saved, replayed);
+          const submissionID = response.headers.get("Hatch-Submission-ID") ||
+            (replayed ? null : response.headers.get("X-Request-ID"));
           const link = response.headers.get("Location");
-          if (response.ok && link && redact(link) === link) {
-            const submissionID = response.headers.get("Hatch-Submission-ID") ||
-              (replayed ? null : response.headers.get("X-Request-ID"));
-            offerFollow(link, submissionID);
-          }
+          if (response.ok && link && redact(link) === link) offerFollow(link, submissionID);
+          if (response.ok && selected.publishes && submissionID && redact(submissionID) === submissionID)
+            showTrace(submissionID);
+          else if (response.ok && following?.submissionID && saved?.id === following.id &&
+                   saved.correlation_id === following.submissionID &&
+                   redact(following.submissionID) === following.submissionID)
+            showTrace(following.submissionID);
         } catch (e) {
           if (pending && pending !== controller) return;
           $("status").textContent = "";

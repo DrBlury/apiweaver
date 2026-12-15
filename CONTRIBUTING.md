@@ -46,6 +46,8 @@ Keep the normal login home on macOS. The runner skips WebKit if the home or defa
 
 The browser fixture also serves both explorers under `/shop`. Playwright simulates the command responses and delivery delays. When changing the receipt flow, verify the number of POSTs, key reuse after failures, pending GET retries, replayed submission IDs, business rejections and the return link to the publishing operation. Keep tests independent of real credentials, queues and storage.
 
+When changing the handoff to Protoflow, enable `info.WithHatchTrace()` alongside the Hatch explorer. The copy action must use the **original** submission ID on a replay and on a matched receipt. Check the missing ID case, a different GET request ID, a rejected command and identifiers that would change the meaning of a shell command. A standalone explorer must omit the control. The browser never needs the operator credential.
+
 ## Check the generated service
 
 A local Go workspace lets you exercise an unpublished APIWeaver change without committing a filesystem reference. Use an up-to-date Hatch CLI and a checkout of this repository.

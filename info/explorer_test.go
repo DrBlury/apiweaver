@@ -40,6 +40,28 @@ func TestOfflineOpenAPI(t *testing.T) {
 	}
 }
 
+func TestHatchTraceOptIn(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		options []InfoOption
+		want    bool
+	}{
+		{"default", []InfoOption{WithHatchExplorer("parcel")}, false},
+		{"generic", []InfoOption{WithHatchTrace(), WithOfflineOpenAPI()}, false},
+		{"before", []InfoOption{WithHatchTrace(), WithHatchExplorer("parcel")}, true},
+		{"after", []InfoOption{WithHatchExplorer("parcel"), WithHatchTrace()}, true},
+		{"overridden", []InfoOption{WithHatchExplorer("parcel"), WithHatchTrace(), WithOfflineOpenAPI()}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewInfoHandler(tc.options...)
+			rec := serve(http.HandlerFunc(h.GetOpenAPIHTML), http.MethodGet, "/info/openapi.html")
+			if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `id="copy-trace"`) != tc.want {
+				t.Fatalf("unexpected trace option, status %d, want trace control %v", rec.Code, tc.want)
+			}
+		})
+	}
+}
+
 func TestOfflineExplorerLinksAndMarkup(t *testing.T) {
 	mux := http.NewServeMux()
 	NewInfoHandler(
