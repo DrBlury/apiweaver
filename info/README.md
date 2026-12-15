@@ -54,6 +54,21 @@ Keep credentials and configuration out of metadata. The helper adds no authentic
 
 When both documents are enabled, **Events** and **HTTP API** link the offline viewers. The event viewer shows AsyncAPI 3 send and receive operations, AsyncAPI 2 publish and subscribe operations, message schemas, required fields and examples. Search by address, message, handler or operation. A Hatch message with `x-hatch-operation-id` links directly to the corresponding HTTP operation. The viewer can inspect contracts without sending an event to a broker.
 
+### Follow a request
+
+Open a publishing operation and click its **Publishes** link. Select a related channel to move between handler inputs and outputs. A message links back to each HTTP operation that produces it. If Hatch supplies a compatible example, **Copy command** copies a local `hatch try` invocation. Run it in the generated project to execute that handler in isolation. Custom handler side effects still apply.
+
+For async submissions with a local `Location` and a declared GET operation, **Open receipt** checks the record and compares its `correlation_id` to the original `X-Request-ID`. On a pending 404 it retries the GET for a few seconds. Navigation cancels the outstanding request. The POST is sent exactly once per click.
+
+Hatch adds the following optional extensions. A standard OpenAPI or AsyncAPI document works without them.
+
+| Document | Extension | Meaning |
+| --- | --- | --- |
+| OpenAPI operation | `x-hatch-publish` | Topic name shown next to the HTTP route |
+| OpenAPI POST operation | `x-hatch-receipt` | Enable bounded GET retries and receipt verification |
+| AsyncAPI receive operation | `x-hatch-forward` | Address of the next channel |
+| AsyncAPI message | `x-hatch-operation-id` or `x-hatch-operation-ids` | Link to one or more originating HTTP operations |
+
 For an ingress under `/dispatch`, set `info.WithBaseURL("/dispatch")` and strip that prefix before requests reach the mux. `WithBaseURL` changes viewer links only. `info.OpenAPISpecURL("/dispatch")` returns `/dispatch/info/openapi.json`, and `info.AsyncAPISpecURL` resolves the event contract the same way.
 
 ## Decide how to serve documentation

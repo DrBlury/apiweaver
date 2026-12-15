@@ -56,6 +56,15 @@ func TestOfflineExplorerLinksAndMarkup(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="`+id+`"`) {
 			t.Errorf("missing cross-link %s in %s", id, path)
 		}
+		extensions := []string{"x-hatch-forward", "x-hatch-operation-ids", "hatch try "}
+		if path == "/info/openapi.html" {
+			extensions = []string{"x-hatch-publish", "x-hatch-receipt", "correlation_id"}
+		}
+		for _, extension := range extensions {
+			if !strings.Contains(rec.Body.String(), extension) {
+				t.Errorf("missing support for %s in %s", extension, path)
+			}
+		}
 		if strings.Contains(rec.Body.String(), "<script>window.injected") {
 			t.Errorf("unescaped project name in %s", path)
 		}

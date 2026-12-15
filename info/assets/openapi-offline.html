@@ -266,6 +266,34 @@
         color: var(--muted);
         overflow-wrap: anywhere;
       }
+      #topic-link[hidden] { display: none }
+      #topic-link {
+        white-space: normal;
+        margin-top: 10px;
+        display: inline-flex;
+        max-width: 100%;
+        align-items: baseline;
+        gap: 7px;
+        flex-wrap: wrap;
+        color: var(--green);
+        font-size: 13px;
+        font-weight: 550;
+        text-decoration: none;
+      }
+      #topic-link code {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        padding: 2px 6px;
+        border-radius: 6px;
+        font: 13px/1.5 var(--mono);
+        color: var(--ink);
+        word-break: break-word;
+      }
+      #topic-link:hover code { border-color: var(--green) }
+      #headers { display: flex; flex-wrap: wrap; gap: 6px 16px }
+      #headers span { min-width: 0; overflow-wrap: anywhere }
+      #delivery { margin-top: 10px; color: var(--green) }
+      #delivery.error { color: var(--warn) }
       .panel {
         padding: 25px;
         background: var(--surface);
@@ -457,6 +485,7 @@
           <code id="path"></code>
         </div>
         <p id="summary"></p>
+        {{if .HasAsyncAPI}}<a id="topic-link" hidden></a>{{end}}
         <form class="panel" id="request" autocomplete="off">
           <div class="head">
             <h2>Request</h2>
@@ -490,6 +519,7 @@
             <span class="status" id="status"></span>
           </div>
           <p class="note" id="headers">Send a request to see the response here.</p>
+          <p class="note" id="delivery" hidden></p>
           <pre id="output" hidden></pre>
           <button id="follow" type="button" hidden>Open record →</button>
         </section>
@@ -505,6 +535,7 @@
         selected,
         operations = [],
         params = [],
+        receipt = null,
         controller = null;
       function node(tag, text, cls) {
         const el = document.createElement(tag);
@@ -573,6 +604,8 @@
             operations.push({
               path, method, id,
               auth: securityFor(op),
+              publishes: typeof op["x-hatch-publish"] === "string" ? op["x-hatch-publish"] : "",
+              receipt: op["x-hatch-receipt"] === true && method === "POST",
               tag: op.tags?.[0] || "Application",
               summary: op.summary || op.description || id,
               parameters: [...parameters.values()],
@@ -611,7 +644,7 @@
         $("routes").replaceChildren();
         const groups = new Map();
         for (const op of operations) {
-          if (![op.method, op.path, op.tag, op.summary, op.id].join(" ").toLowerCase().includes(q)) continue;
+          if (![op.method, op.path, op.tag, op.summary, op.id, op.publishes].join(" ").toLowerCase().includes(q)) continue;
           if (!groups.has(op.tag)) groups.set(op.tag, []);
           groups.get(op.tag).push(op);
         }
@@ -646,6 +679,16 @@
         $("method").replaceWith(method);
         $("operation").textContent = op.id;
         $("summary").textContent = op.summary;
+        receipt = null;
+        $("delivery").hidden = true;
+        const topic = $("topic-link");
+        if (topic) {
+          topic.hidden = !op.publishes;
+          if (op.publishes) {
+            topic.href = $("events-link").href + "#" + encodeURIComponent(op.publishes);
+            topic.replaceChildren("Publishes", node("code", op.publishes), "→");
+          }
+        }
         $("params").replaceChildren();
         params = op.parameters.map((param) => {
           const label = node("label", param.name + (param.required ? "" : " · optional"));
@@ -780,7 +823,7 @@
       });
 
       // A Location is only a hint for an explicit GET in this contract. Never fetch the header URL.
-      function offerFollow(locationHeader) {
+      function offerFollow(locationHeader, submissionID) {
         if (!locationHeader || !locationHeader.startsWith("/") || locationHeader.startsWith("//")) return;
         const get = operations.find(op => op.method === "GET" && op.path === selected.path + "/{id}");
         if (!get || get.auth === "unsupported") return;
@@ -789,13 +832,17 @@
         if (!prefix) return;
         const id = locationHeader.slice(prefix.length);
         if (!/^[A-Za-z0-9._~-]+$/.test(id) || id === "." || id === "..") return;
+        const isReceipt = selected.receipt;
+        $("follow").textContent = isReceipt ? "Open receipt →" : "Open record →";
         $("follow").hidden = false;
         $("follow").onclick = () => {
           select(get);
           const field = params.find(({param}) => param.in === "path" && param.name === "id");
           if (field) {
             field.input.value = id;
+            if (isReceipt) receipt = {id, submissionID};
             $("request").requestSubmit();
+            receipt = null;
           }
         };
       }
@@ -818,10 +865,44 @@
         }
       }
 
+      // Poll only a server-generated receipt GET after an explicit click.
+      // Stop on any other status. A write is never replayed.
+      async function send(url, init, signal, following) {
+        const waits = [100, 200, 400, 800, 1200, 1800];
+        while (true) {
+          const response = await fetch(url, { ...init, signal, cache: "no-store" });
+          const raw = await responseText(response);
+          signal.throwIfAborted();
+          if (!following || init.method !== "GET" || response.status !== 404 || !waits.length)
+            return {response, raw};
+          $("status").textContent = "Waiting for receipt…";
+          await new Promise(resolve => setTimeout(resolve, waits.shift()));
+          signal.throwIfAborted();
+        }
+      }
+
+      function deliveryStatus(following, response, raw) {
+        if (!following) return;
+        const el = $("delivery");
+        if (response.status === 404) {
+          el.textContent = "Still processing. Send this GET again to check the receipt.";
+          el.className = "note";
+        } else if (response.ok && following.submissionID) {
+          let saved;
+          try { saved = JSON.parse(raw); } catch { return; }
+          const match = saved?.id === following.id && saved?.correlation_id === following.submissionID;
+          el.textContent = match ? "✓ Receipt matches the original request ID." : "Could not match this receipt to the submission.";
+          el.className = match ? "note" : "note error";
+        } else return;
+        el.hidden = false;
+      }
+
       $("request").onsubmit = async (event) => {
         event.preventDefault();
         if (controller) return;
         let pending;
+        const following = receipt;
+        $("delivery").hidden = true;
         try {
           const { url, init } = request();
           const token = selected.auth === "bearer" ? $("token").value.trim() : "";
@@ -846,8 +927,7 @@
           const start = performance.now();
           let response, raw;
           try {
-            response = await fetch(url, { ...init, signal: pending.signal, cache: "no-store" });
-            raw = await responseText(response);
+            ({response, raw} = await send(url, init, pending.signal, following));
           } finally {
             clearTimeout(timer);
           }
@@ -859,7 +939,9 @@
           const lines = [];
           for (const key of ["X-Request-ID", "Location", "ETag", "Hatch-Event"])
             if (response.headers.has(key)) lines.push(key + " " + redact(response.headers.get(key)));
-          $("headers").textContent = lines.join(" · ") || (!raw ? "No content" : "");
+          $("headers").replaceChildren(...lines.map(text => node("span", text)));
+          if (!lines.length && !raw) $("headers").textContent = "No content";
+          deliveryStatus(following, response, raw);
           if (raw) {
             try {
               raw = JSON.stringify(JSON.parse(raw), null, 2);
@@ -868,7 +950,7 @@
             $("output").hidden = false;
           }
           const link = response.headers.get("Location");
-          if (response.ok && link && (!token || !link.includes(token))) offerFollow(link);
+          if (response.ok && link && (!token || !link.includes(token))) offerFollow(link, response.headers.get("X-Request-ID"));
         } catch (e) {
           if (pending && pending !== controller) return;
           $("status").textContent = "";
@@ -905,9 +987,13 @@
           if (!operations.length) throw Error("No operations found.");
           for (const op of operations) $("picker").add(new Option(op.method + " " + op.path, op.id));
           $("loader").hidden = true;
-          select(
-            operations.find((op) => encodeURIComponent(op.id) === location.hash.slice(1)) || operations[0],
-          );
+          const fromHash = () => {
+            const op = operations.find(item => encodeURIComponent(item.id) === location.hash.slice(1));
+            $("filter").value = "";
+            select(op || operations[0]);
+          };
+          window.addEventListener("hashchange", fromHash);
+          fromHash();
         } catch (e) {
           $("loader").hidden = false;
           $("loader").textContent = e.message;

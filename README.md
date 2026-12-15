@@ -26,6 +26,8 @@ curl -i http://127.0.0.1:8080/quotes \
 
 Expect `200` and `{"total_cents":3180}`. Change `quantity` to `0`. The response is now `400 application/problem+json`. Its `traceId` matches `X-Request-ID` in the response headers. The [HTTP integration test](examples/quotes/main_test.go) exercises the same flow and shutdown. Stop the example with Ctrl+C.
 
+![The quote calculator running in APIWeaver’s offline explorer with two units totaling 3180 cents](assets/quote-calculator.png)
+
 ## Add to a service
 
 ```sh
@@ -99,6 +101,10 @@ res.RespondWithJSON(w, r, http.StatusAccepted, map[string]string{"id": order.ID}
 ```
 
 Use `protoflow.CorrelationIDFromContext(ctx)` in a consumer to trace delivery. Keep the order ID separate so that retries and follow-up HTTP requests can refer to the same order. APIWeaver itself has no broker or Protoflow dependency.
+
+The [offline event explorer](info/README.md#follow-a-request) links an HTTP operation to the topic it publishes. Follow the downstream handler, inspect an example and copy a command to exercise the handler locally.
+
+![Generated order event contract with publisher, consumer, next channel and replay command](assets/order-events.png)
 
 ## Upgrading from v0.2.3
 

@@ -53,7 +53,27 @@
     .receive { color: var(--green); background: var(--mint) }
     #operations .row { margin-top: 12px }
     #operations p { flex-basis: 100%; color: var(--muted) }
-    #messages { margin-top: 30px }
+    #messages { margin-top: 26px }
+    #messages a, #journey a { white-space: normal; overflow-wrap: anywhere }
+    #journey:empty { display: none }
+    #journey { margin: 20px 0; gap: 8px; align-items: baseline }
+    #journey > * { min-width: 0 }
+    #journey a, #journey code {
+      display: inline-block; font: 13px/1.5 var(--mono);
+      background: var(--surface); padding: 5px 10px;
+      border: 1px solid var(--line); border-radius: 7px; text-decoration: none;
+    }
+    #journey a:hover { border-color: var(--accent) }
+    #journey code { color: var(--accent); background: var(--wash); border-color: transparent; font-weight: 600 }
+    #journey .step { color: var(--muted); font-size: 15px }
+    #local:empty { display: none }
+    #local { padding-top: 18px; font-size: 13px }
+    #local code { min-width: 0; flex: 1 1 200px; color: var(--green) }
+    #local button {
+      font: inherit; font-weight: 550; width: auto; padding: 6px 12px;
+      border: 1px solid var(--line); background: var(--surface)
+    }
+    #local button:hover { border-color: var(--accent) }
     section { border: 1px solid var(--line); border-radius: 12px; padding: clamp(15px, 3vw, 24px); margin-block: 14px }
     section p { color: var(--muted); margin-top: 6px }
     .field, details { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px }
@@ -96,7 +116,9 @@
       <p class="label" id="channel"></p>
       <h2 id="address"></h2>
       <p id="description"></p>
+      <div class="row" id="journey" aria-label="Related channels"></div>
       <div id="operations"></div>
+      <div class="row" id="local"></div>
       <div id="messages"></div>
     </article>
   </main>
@@ -144,7 +166,8 @@
         const op = resolve(item);
         if (resolve(op?.channel) !== channel) continue;
         operations.push({name, action: op.action, summary: op.summary || op.description,
-          handler: op["x-hatch-handler"], proto: op["x-hatch-proto-type"]});
+          handler: op["x-hatch-handler"], proto: op["x-hatch-proto-type"],
+          forward: op["x-hatch-forward"], kind: op["x-hatch-kind"]});
         for (const message of op.messages ?? []) addMessage(message);
       }
       // AsyncAPI 2 keeps its operations and messages directly on the channel.
@@ -175,10 +198,13 @@
       const type = message.contentType || spec.defaultContentType;
       if (type) append(heading, "span", type, "chip");
       if (message["x-hatch-proto-type"]) append(heading, "code", message["x-hatch-proto-type"]);
-      const operation = message["x-hatch-operation-id"];
-      if (operation && $("http-link")) {
-        const link = append(heading, "a", operation);
-        link.href = $("http-link").href + "#" + encodeURIComponent(operation);
+      const operations = message["x-hatch-operation-ids"] ?? [message["x-hatch-operation-id"]];
+      if ($("http-link") && Array.isArray(operations)) {
+        for (const id of operations) {
+          if (!id || typeof id !== "string") continue;
+          const link = append(heading, "a", id);
+          link.href = $("http-link").href + "#" + encodeURIComponent(id);
+        }
       }
       if (message.summary || message.description) append(card, "p", message.summary || message.description);
       const payload = resolve(message.payload);
@@ -198,12 +224,53 @@
       if (message.examples?.length) addJSON(card, "Examples", message.examples);
     }
 
+    function related(channel) {
+      const row = $("journey"), local = $("local");
+      row.replaceChildren();
+      local.replaceChildren();
+      const downstream = channel.operations.find(op => op.action === "receive");
+      const next = channels.find(item => item.address === downstream?.forward);
+      const previous = channels.filter(item => item.operations.some(op => op.forward === channel.address));
+      const link = item => {
+        const a = append(row, "a", item.address);
+        a.href = "#" + encodeURIComponent(item.id);
+      };
+      if (previous.length || next) {
+        for (const item of previous) link(item);
+        if (previous.length) append(row, "span", "→", "step");
+        append(row, "code", channel.address);
+        if (next) {
+          append(row, "span", "→", "step");
+          link(next);
+        }
+      }
+      // Only offer a local command for known consumers with one compatible
+      // payload. The channel name must be a single, non-option shell word.
+      if (!downstream?.handler || !spec["x-hatch-transport"] || channel.messages.size !== 1 ||
+          !/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(channel.address)) return;
+      const message = channel.messages.keys().next().value;
+      if (downstream.kind === "proto" && message.examples?.length !== 1) return;
+      const command = "hatch try " + channel.address + " --example";
+      append(local, "code", command);
+      const button = append(local, "button", "Copy command");
+      button.type = "button";
+      button.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(command);
+          button.textContent = "Copied";
+        } catch {
+          button.textContent = "Select the command to copy";
+        }
+      };
+    }
+
     function show(channel) {
       document.querySelector("article").hidden = !channel;
       if (!channel) return;
       $("channel").textContent = channel.address === channel.id ? "Channel" : channel.id;
       $("address").textContent = channel.address;
       $("description").textContent = channel.description || "";
+      related(channel);
       $("operations").replaceChildren();
       $("messages").replaceChildren();
       for (const op of channel.operations) {

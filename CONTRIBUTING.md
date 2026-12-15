@@ -32,6 +32,18 @@ Formatting should print no paths. The race detector requires a supported platfor
 4. Keep handlers and providers safe to call concurrently. Treat published specs as immutable. Wire deadlines through `context.Context` and honor them in dependency checks.
 5. Update the package guide and executable example together. Explain changes to defaults in the upgrade notes. Keep database, broker and generator dependencies outside the router and responder packages.
 
+## Test the browser
+
+The optional Node 22+ and Playwright suite launches the real quote service on an ephemeral port. It checks success, a validation problem, matching request IDs, form reset, narrow screens and the absence of external requests. From `tests/browser` run the following commands.
+
+```sh
+npm ci --ignore-scripts
+npx playwright install chromium firefox webkit
+APIWEAVER_TEST_BROWSER=chromium,firefox,webkit npm test
+```
+
+Keep the normal login home on macOS. The runner skips WebKit if the home or default user keychain is unavailable. Use isolated browser contexts for each case. Update both the lockfile and the pinned image in [CI](.github/workflows/ci.yml) when changing Playwright.
+
 ## Check the generated service
 
 A local Go workspace lets you exercise an unpublished APIWeaver change without committing a filesystem reference. Use an up-to-date Hatch CLI and a checkout of this repository.

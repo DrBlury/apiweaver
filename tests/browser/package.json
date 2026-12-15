@@ -1,0 +1,8 @@
+{
+  "name": "apiweaver-browser-checks",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "go test -tags=browser -run TestBrowser -v -count=1 -timeout=5m ../../examples/quotes" },
+  "devDependencies": { "playwright": "1.66.0" }
+}
