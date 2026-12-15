@@ -2,7 +2,6 @@ package router
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -97,10 +96,21 @@ func (o *options) validateRequest(r *http.Request, routes routers.Router) error 
 		Request: r, PathParams: vars, Route: route,
 		Options: &openapi3filter.Options{AuthenticationFunc: o.checkAuthentication},
 	}
-	// kin-openapi validates the first JSON value and restores the body.
-	// Also reject trailing input before handlers with a different decoder run.
+	return validateDocument(input)
+}
+
+func validateDocument(input *openapi3filter.RequestValidationInput) error {
+	r := input.Request
+	hasBody := input.Route.Operation.RequestBody != nil && r.Body != nil && r.Body != http.NoBody
+	contentType := r.Header.Get("Content-Type")
+	mediaType, _, _ := strings.Cut(contentType, ";")
+	// kin-openapi reads only the first value and can apply schema defaults.
+	// Check the original bytes before any duplicate names or trailing data vanish.
 	var data bytes.Buffer
-	if route.Operation.RequestBody != nil && r.Body != nil && r.Body != http.NoBody && responder.IsJSON(r.Header.Get("Content-Type")) {
+	if hasBody && responder.IsJSON(mediaType) {
+		// Restore from the checked bytes even if an upstream middleware
+		// replaced Body but retained an older GetBody.
+		r.GetBody = nil
 		r.Body = struct {
 			io.Reader
 			io.Closer
@@ -109,8 +119,11 @@ func (o *options) validateRequest(r *http.Request, routes routers.Router) error 
 	if err := openapi3filter.ValidateRequest(r.Context(), input); err != nil {
 		return err
 	}
-	if data.Len() > 0 && !json.Valid(data.Bytes()) {
-		return errors.New("expected a single JSON document")
+	if hasBody && len(r.Header.Values("Content-Type")) > 1 {
+		return errors.New("expected one request content type")
+	}
+	if data.Len() > 0 && (!responder.IsJSON(contentType) || !validJSONDocument(data.Bytes())) {
+		return errors.New("expected one JSON document with distinct object members")
 	}
 	return nil
 }

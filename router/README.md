@@ -38,6 +38,8 @@ return router.TryNew(app,
 6. OpenAPI covers the operation, declared security, parameters and request body. GET routes accept HEAD unless an explicit HEAD operation exists. The original document stays available for rendering, including its published server URLs.
 7. The standard `http.TimeoutHandler` runs before debug logging, `WithTrailingMiddlewares` and your application. Disable it for streaming or upgraded connections. Set explicit timeouts on `http.Server` for network reads and writes.
 
+For OpenAPI operations with a JSON request body, send a single `Content-Type` header and one UTF-8 document. Each object needs distinct, case-sensitive member names. For example, `{"x":1,"\u0078":2}` returns HTTP 400 because both keys decode to `x`. This also applies inside arrays. Separate objects can reuse names. Handlers without OpenAPI validation retain their own decoding rules.
+
 `WithConfig` replaces the full config, including the default 30-second handler timeout. Use `WithConfigMutator` to change one property. Authorization, proxy authorization, cookies and X-API-Key are always redacted by debug logging. Add custom sensitive header names to `HideHeaders`. Keep sensitive data out of paths.
 
 ## Decide which routes to protect

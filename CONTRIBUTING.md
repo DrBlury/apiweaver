@@ -63,6 +63,12 @@ hatch dev
 
 The HTTP explorer should send a valid order and open its receipt. Check the event explorer against the same channels and verify that neither viewer contacts a CDN. Test missing and invalid credentials and a failed preflight as well as a success. The [Hatch browser suite](https://github.com/DrBlury/hatch/tree/main/tests/browser) covers the generated UI on three engines. Keep local `go.work` files, credentials and build products out of commits.
 
+### Exercise the worker boundary
+
+For changes to JSON validation or retries, replace the storefront command above with `hatch init storefront --scenario reconciliation`. From a second terminal in the generated directory, run `hatch exercise --scope review-1`. Follow the first request ID from the receipt to the history page. Stop and restart the service, then use `hatch exercise --check review-1` to verify the result without sending another payment.
+
+Include a case with two `amount_cents` keys, one spelled with a JSON escape. Expect HTTP 400 before the handler, an unchanged account and an unused idempotency key. A valid submission may then use that key exactly once. A changed valid amount under the same key should return 409. See the [request tests](router/json_request_test.go) for nested objects, media types and body replay.
+
 ## Submit a patch
 
 Use a focused `feature/` branch. Include a short reproduction, the observed result before and after the patch and the checks you ran. Call out compatibility or migration steps for downstream users. Wait for the branch workflow to finish, then update consumers to a concrete, tested module version. Tagging a release is a separate maintainer action.
