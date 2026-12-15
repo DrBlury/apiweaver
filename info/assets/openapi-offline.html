@@ -665,13 +665,41 @@
         $("feedback").hidden = !text;
         $("feedback").className = error ? "note error" : "note";
       }
-      function select(op) {
+      function drawTopic() {
+        const link = $("topic-link");
+        if (!link) return;
+        const topic = receipt?.topic || selected.publishes;
+        link.hidden = !topic;
+        if (!topic) {
+          link.removeAttribute("href");
+          link.replaceChildren();
+          return;
+        }
+        link.href = $("events-link").href + "#" + encodeURIComponent(topic);
+        link.replaceChildren(receipt?.topic ? "Originating event" : "Publishes", node("code", topic), "→");
+      }
+      function clearResponse() {
         controller?.abort();
         controller = null;
+        receipt = null;
+        $("send").disabled = false;
+        $("follow").hidden = true;
+        $("follow").onclick = null;
+        $("delivery").hidden = true;
+        $("output").hidden = true;
+        $("output").textContent = "";
+        $("status").textContent = "";
+        $("headers").textContent = "Send a request to see the response here.";
+        drawTopic();
+      }
+      function checkReceiptID() {
+        if (receipt && receipt.field.value.trim() !== receipt.id) clearResponse();
+      }
+      function select(op) {
         selected = op;
+        clearResponse();
         $("picker").value = op.id;
         $("workspace").hidden = false;
-        $("send").disabled = false;
         $("send").textContent = op.method === "DELETE" ? (op.id === "deleteKey" ? "Delete key" : "Delete record") : "Send request →";
         $("path").textContent = op.path;
         const method = badge(op);
@@ -679,16 +707,6 @@
         $("method").replaceWith(method);
         $("operation").textContent = op.id;
         $("summary").textContent = op.summary;
-        receipt = null;
-        $("delivery").hidden = true;
-        const topic = $("topic-link");
-        if (topic) {
-          topic.hidden = !op.publishes;
-          if (op.publishes) {
-            topic.href = $("events-link").href + "#" + encodeURIComponent(op.publishes);
-            topic.replaceChildren("Publishes", node("code", op.publishes), "→");
-          }
-        }
         $("params").replaceChildren();
         params = op.parameters.map((param) => {
           const label = node("label", param.name + (param.required ? "" : " · optional"));
@@ -714,11 +732,6 @@
           2,
         );
         $("contract").open = false;
-        $("follow").hidden = true;
-        $("output").hidden = true;
-        $("output").textContent = "";
-        $("status").textContent = "";
-        $("headers").textContent = "Send a request to see the response here.";
         history.replaceState(null, "", "#" + encodeURIComponent(op.id));
         feedback(op.auth === "unsupported" ? "This operation uses an unsupported security scheme." : "", true);
         drawList();
@@ -818,7 +831,7 @@
       $("picker").onchange = () => select(operations.find((op) => op.id === $("picker").value));
       $("filter").oninput = drawList;
       window.addEventListener("pagehide", () => {
-        controller?.abort();
+        if (selected) clearResponse();
         $("token").value = "";
       });
 
@@ -832,17 +845,22 @@
         if (!prefix) return;
         const id = locationHeader.slice(prefix.length);
         if (!/^[A-Za-z0-9._~-]+$/.test(id) || id === "." || id === "..") return;
-        const isReceipt = selected.receipt;
-        $("follow").textContent = isReceipt ? "Open receipt →" : "Open record →";
+        const origin = selected.receipt ? {id, submissionID, topic: selected.publishes} : null;
+        $("follow").textContent = origin ? "Open receipt →" : "Open record →";
         $("follow").hidden = false;
         $("follow").onclick = () => {
           select(get);
           const field = params.find(({param}) => param.in === "path" && param.name === "id");
           if (field) {
             field.input.value = id;
-            if (isReceipt) receipt = {id, submissionID};
+            // A later manual retry of this GET still belongs to the original
+            // submission. Changing the record or operation ends that link.
+            if (origin) {
+              receipt = {...origin, field: field.input};
+              field.input.oninput = checkReceiptID;
+              drawTopic();
+            }
             $("request").requestSubmit();
-            receipt = null;
           }
         };
       }
@@ -899,6 +917,7 @@
 
       $("request").onsubmit = async (event) => {
         event.preventDefault();
+        checkReceiptID();
         if (controller) return;
         let pending;
         const following = receipt;

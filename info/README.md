@@ -58,7 +58,9 @@ When both documents are enabled, **Events** and **HTTP API** link the offline vi
 
 Open a publishing operation and click its **Publishes** link. Select a related channel to move between handler inputs and outputs. A message links back to each HTTP operation that produces it. If Hatch supplies a compatible example, **Copy command** copies a local `hatch try` invocation. Run it in the generated project to execute that handler in isolation. Custom handler side effects still apply.
 
-For async submissions with a local `Location` and a declared GET operation, **Open receipt** checks the record and compares its `correlation_id` to the original `X-Request-ID`. On a pending 404 it retries the GET for a few seconds. Navigation cancels the outstanding request. The POST is sent exactly once per click.
+For async submissions with a local `Location` and a declared GET operation, **Open receipt** checks the record ID and compares its `correlation_id` to the original `X-Request-ID`. A pending 404 triggers a few seconds of GET retries. If the receipt is still pending, send the same GET again. The explorer keeps the comparison and never replays the POST.
+
+Choose **Originating event** on the receipt to open the topic the original POST published. Editing the record ID, resetting the form or choosing another route cancels polling and clears the link to the submission.
 
 Hatch adds the following optional extensions. A standard OpenAPI or AsyncAPI document works without them.
 
