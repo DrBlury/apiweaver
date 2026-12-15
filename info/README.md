@@ -58,7 +58,7 @@ When both documents are enabled, **Events** and **HTTP API** link the offline vi
 
 Open a publishing operation and click its **Publishes** link. Select a related channel to move between handler inputs and outputs. A message links back to each HTTP operation that produces it. If Hatch supplies a compatible example, **Copy command** copies a local `hatch try` invocation. Run it in the generated project to execute that handler in isolation. Custom handler side effects still apply.
 
-For async submissions with a local `Location` and a declared GET operation, **Open receipt** checks the record ID and compares its `correlation_id` to the original `X-Request-ID`. A pending 404 triggers a few seconds of GET retries. If the receipt is still pending, send the same GET again. The explorer keeps the comparison and never replays the POST.
+For async submissions with a local `Location` and a declared GET operation, **Open receipt** checks the record ID and compares its `correlation_id` to the original submission ID. The explorer retries a pending 202 for a few seconds. A GET operation that declares 202 treats a 404 as a missing record. Older receipt endpoints use 404 while a worker creates the record, so the explorer retries those reads. If the receipt is still pending, send the same GET again. The explorer keeps the comparison and never automatically replays the POST.
 
 Choose **Originating event** on the receipt to open the topic the original POST published. Editing the record ID, resetting the form or choosing another route cancels polling and clears the link to the submission.
 
@@ -68,10 +68,32 @@ Hatch adds the following optional extensions. A standard OpenAPI or AsyncAPI doc
 | --- | --- | --- |
 | OpenAPI operation | `x-hatch-publish` | Topic name shown next to the HTTP route |
 | OpenAPI POST operation | `x-hatch-receipt` | Enable bounded GET retries and receipt verification |
+| OpenAPI POST operation | `x-hatch-receipt-path` | Declare a receipt GET path when it differs from the submission path plus `/{id}` |
 | AsyncAPI receive operation | `x-hatch-forward` | Address of the next channel |
 | AsyncAPI message | `x-hatch-operation-id` or `x-hatch-operation-ids` | Link to one or more originating HTTP operations |
 
 For an ingress under `/dispatch`, set `info.WithBaseURL("/dispatch")` and strip that prefix before requests reach the mux. `WithBaseURL` changes viewer links only. `info.OpenAPISpecURL("/dispatch")` returns `/dispatch/info/openapi.json`, and `info.AsyncAPISpecURL` resolves the event contract the same way.
+
+### Retry a command
+
+For a route such as `POST /warehouses/{scope}/commands`, add these fields to the OpenAPI operation. Declare `scope` on the path item and define `GET /operations/{id}` with one required string path parameter named `id`.
+
+```yaml
+x-hatch-publish: inventory.commands
+x-hatch-receipt: true
+x-hatch-receipt-path: /operations/{id}
+parameters:
+  - name: Idempotency-Key
+    in: header
+    required: true
+    schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'}
+```
+
+The explorer generates an editable key for the required header. After a timeout, retry with the **same key, scope and body**. Reset restores the example fields and retains the key. Choose **New key** for a separate command. **Copy curl** includes the selected key and uses an environment variable for the bearer token. Keep a copy of the key if you need to retry after leaving the page.
+
+Your service must store the result for each key and reject reuse with different input. A new command returns 202 and a local `Location` such as `/operations/job-7`. The explorer extracts only the ID and builds a same-origin GET from the declared path. The path must have a fixed prefix ending in `/{id}`. An absolute URL, query string or unrelated location cannot trigger a follow-up.
+
+Give each HTTP request a fresh `X-Request-ID`. Return the first request ID as `Hatch-Submission-ID` on both submission and replay. A replay returns 200 with `Idempotency-Replayed: true` and the saved operation state. The explorer cannot verify a replay without its original submission ID. A receipt can return 202 while pending, then 200 with `id`, `correlation_id` and `state` set to `applied` or `rejected`. A rejected command stays visible as an error even when the HTTP read succeeds.
 
 ## Decide how to serve documentation
 

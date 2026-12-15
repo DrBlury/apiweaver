@@ -58,7 +58,7 @@ func TestOfflineExplorerLinksAndMarkup(t *testing.T) {
 		}
 		extensions := []string{"x-hatch-forward", "x-hatch-operation-ids", "hatch try "}
 		if path == "/info/openapi.html" {
-			extensions = []string{"x-hatch-publish", "x-hatch-receipt", "correlation_id"}
+			extensions = []string{"x-hatch-publish", "x-hatch-receipt", "x-hatch-receipt-path", "correlation_id", "Hatch-Submission-ID", "Idempotency-Replayed"}
 		}
 		for _, extension := range extensions {
 			if !strings.Contains(rec.Body.String(), extension) {

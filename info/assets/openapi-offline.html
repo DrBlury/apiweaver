@@ -294,6 +294,15 @@
       #headers span { min-width: 0; overflow-wrap: anywhere }
       #delivery { margin-top: 10px; color: var(--green) }
       #delivery.error { color: var(--warn) }
+      #delivery.pending { color: var(--muted) }
+      .key-field {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end;
+        gap: 6px 10px;
+      }
+      #key-help { grid-column: 1 / -1 }
+      #new-key { min-height: 45px }
       .panel {
         padding: 25px;
         background: var(--surface);
@@ -597,15 +606,19 @@
             const parameters = new Map();
             for (const entry of [...(item.parameters || []), ...(op.parameters || [])]) {
               const param = resolve(entry);
-              parameters.set(param.in + "/" + param.name, param);
+              const name = param.in === "header" ? String(param.name).toLowerCase() : param.name;
+              parameters.set(param.in + "/" + name, param);
             }
             const request = resolve(op.requestBody);
             const media = request.content?.["application/json"];
+            const receipt = op["x-hatch-receipt"] === true && method === "POST";
             operations.push({
               path, method, id,
               auth: securityFor(op),
               publishes: typeof op["x-hatch-publish"] === "string" ? op["x-hatch-publish"] : "",
-              receipt: op["x-hatch-receipt"] === true && method === "POST",
+              receipt,
+              followPath: receipt && Object.hasOwn(op, "x-hatch-receipt-path")
+                ? op["x-hatch-receipt-path"] : path + "/{id}",
               tag: op.tags?.[0] || "Application",
               summary: op.summary || op.description || id,
               parameters: [...parameters.values()],
@@ -678,11 +691,18 @@
         link.href = $("events-link").href + "#" + encodeURIComponent(topic);
         link.replaceChildren(receipt?.topic ? "Originating event" : "Publishes", node("code", topic), "→");
       }
+      function setBusy(busy) {
+        $("send").disabled = busy;
+        if ($("new-key")) {
+          $("new-key").disabled = busy;
+          $("idempotency-key").disabled = busy;
+        }
+      }
       function clearResponse() {
         controller?.abort();
         controller = null;
         receipt = null;
-        $("send").disabled = false;
+        setBusy(false);
         $("follow").hidden = true;
         $("follow").onclick = null;
         $("delivery").hidden = true;
@@ -694,6 +714,34 @@
       }
       function checkReceiptID() {
         if (receipt && receipt.field.value.trim() !== receipt.id) clearResponse();
+      }
+      // One editable key per operation, kept only in this page. A retry or
+      // form reset must never turn an ambiguous failure into a second write.
+      function keyField(op, label, input) {
+        const generate = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
+          b => b.toString(16).padStart(2, "0")).join("");
+        const group = node("div", "", "key-field");
+        const help = node("p", "Retry the same request with this key. Choose New key for a separate command.", "note");
+        help.id = "key-help";
+        const refresh = node("button", "New key");
+        refresh.type = "button";
+        refresh.id = "new-key";
+        input.id = "idempotency-key";
+        input.autocapitalize = "off";
+        input.setAttribute("aria-describedby", help.id);
+        input.value = op.key ??= generate();
+        input.oninput = () => {
+          op.key = input.value;
+          clearResponse();
+          feedback("");
+        };
+        refresh.onclick = () => {
+          input.value = generate();
+          input.oninput();
+          feedback("New key ready. Sending will start a separate command.");
+        };
+        group.append(label, refresh, help);
+        return group;
       }
       function select(op) {
         selected = op;
@@ -718,7 +766,8 @@
           input.autocomplete = "off";
           input.spellcheck = false;
           label.append(input);
-          $("params").append(label);
+          const key = param.in === "header" && param.required && /^Idempotency-Key$/i.test(param.name);
+          $("params").append(key ? keyField(op, label, input) : label);
           return { param, input };
         });
         $("empty").hidden = !!op.body || params.length !== 0;
@@ -757,6 +806,8 @@
           const name = param.name;
           if (typeof name !== "string" || !name || sensitiveName.test(name))
             throw Error("Unsupported or sensitive parameter. Use a bearer scheme for authentication.");
+          if (input.id === "idempotency-key" && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(input.value))
+            throw Error("Use 1–128 characters for the key. Start with a letter or digit and use only letters, digits, dot, underscore, colon or hyphen.");
           if (!value && input.required) throw Error("Provide " + name + ".");
           if (!value) continue;
           if (param.in === "path") {
@@ -833,14 +884,23 @@
       window.addEventListener("pagehide", () => {
         if (selected) clearResponse();
         $("token").value = "";
+        for (const op of operations) delete op.key;
+        if ($("idempotency-key")) $("idempotency-key").value = "";
       });
 
       // A Location is only a hint for an explicit GET in this contract. Never fetch the header URL.
       function offerFollow(locationHeader, submissionID) {
         if (!locationHeader || !locationHeader.startsWith("/") || locationHeader.startsWith("//")) return;
-        const get = operations.find(op => op.method === "GET" && op.path === selected.path + "/{id}");
-        if (!get || get.auth === "unsupported") return;
-        const prefix = [base.pathname + selected.path.slice(1) + "/", selected.path + "/"]
+        const path = selected.followPath;
+        if (typeof path !== "string" || !/^\/(?:[A-Za-z0-9._~-]+\/)*\{id\}$/.test(path) ||
+            path.split("/").some(part => part === "." || part === "..")) return;
+        const get = operations.find(op => op.method === "GET" && op.path === path);
+        if (!get || get.auth === "unsupported" || get.body || get.unsupportedBody ||
+            (get.auth === "bearer" && selected.auth !== "bearer") ||
+            !get.parameters.some(p => p.in === "path" && p.name === "id") ||
+            get.parameters.some(p => p.in === "path" ? p.name !== "id" : p.required)) return;
+        const root = path.slice(0, -"{id}".length);
+        const prefix = [base.pathname + root.slice(1), root]
           .find(value => locationHeader.startsWith(value));
         if (!prefix) return;
         const id = locationHeader.slice(prefix.length);
@@ -883,6 +943,14 @@
         }
       }
 
+      // An operation resource exists from admission onwards. When its GET
+      // declares 202, a missing resource is an error. Older receipt endpoints
+      // materialize only on completion and use 404 while the worker runs.
+      function pendingReceipt(response) {
+        return response.status === 202 ||
+          (response.status === 404 && !Object.hasOwn(selected.responses, "202"));
+      }
+
       // Poll only a server-generated receipt GET after an explicit click.
       // Stop on any other status. A write is never replayed.
       async function send(url, init, signal, following) {
@@ -891,7 +959,7 @@
           const response = await fetch(url, { ...init, signal, cache: "no-store" });
           const raw = await responseText(response);
           signal.throwIfAborted();
-          if (!following || init.method !== "GET" || response.status !== 404 || !waits.length)
+          if (!following || init.method !== "GET" || !pendingReceipt(response) || !waits.length)
             return {response, raw};
           $("status").textContent = "Waiting for receipt…";
           await new Promise(resolve => setTimeout(resolve, waits.shift()));
@@ -899,20 +967,50 @@
         }
       }
 
-      function deliveryStatus(following, response, raw) {
-        if (!following) return;
+      function showDelivery(message, kind) {
         const el = $("delivery");
-        if (response.status === 404) {
-          el.textContent = "Still processing. Send this GET again to check the receipt.";
-          el.className = "note";
-        } else if (response.ok && following.submissionID) {
-          let saved;
-          try { saved = JSON.parse(raw); } catch { return; }
-          const match = saved?.id === following.id && saved?.correlation_id === following.submissionID;
-          el.textContent = match ? "✓ Receipt matches the original request ID." : "Could not match this receipt to the submission.";
-          el.className = match ? "note" : "note error";
-        } else return;
+        el.textContent = message;
+        el.className = "note " + kind;
         el.hidden = false;
+        $("status").className = kind === "pending" ? "status" : kind;
+      }
+
+      function deliveryStatus(following, response, saved, replayed) {
+        if (selected.receipt && $("idempotency-key")) {
+          if (response.status === 409) {
+            showDelivery("Check the original request for this key. Choose New key for a different command.", "error");
+          } else if (response.status >= 500) {
+            showDelivery("Delivery is uncertain. Retry the same request with the same key.", "error");
+          } else if (response.ok) {
+            const prefix = replayed ? "Key reused. " : "";
+            if (replayed && !response.headers.get("Hatch-Submission-ID")) {
+              showDelivery("Key reused. The original submission ID is missing, so the receipt cannot be verified.", "error");
+            } else if (response.status === 202 || saved?.state === "pending") {
+              showDelivery(prefix + "Command pending. Open the receipt to check delivery.", "pending");
+            } else if (saved?.state === "rejected") {
+              showDelivery(prefix + "Command rejected. Choose New key after correcting the command.", "error");
+            } else if (saved?.state === "applied") {
+              showDelivery(prefix + "Command applied.", "good");
+            }
+          }
+          return;
+        }
+        const receiptGet = selected.method === "GET" &&
+          operations.some(op => op.receipt && op.followPath === selected.path);
+        if (!following && !receiptGet) return;
+        if ((following && pendingReceipt(response)) || response.status === 202 || (response.ok && saved?.state === "pending")) {
+          showDelivery("Still processing. Send this GET again to check the receipt.", "pending");
+          return;
+        }
+        if (!response.ok) return;
+        if (following && (!following.submissionID || saved?.id !== following.id ||
+            saved?.correlation_id !== following.submissionID)) {
+          showDelivery("Could not match this receipt to the submission.", "error");
+        } else if (saved?.state === "rejected") {
+          showDelivery(following ? "Command rejected. The receipt matches the original request ID." : "Command rejected.", "error");
+        } else if (following) {
+          showDelivery("✓ Receipt matches the original request ID.", "good");
+        }
       }
 
       $("request").onsubmit = async (event) => {
@@ -937,7 +1035,7 @@
           controller = pending;
           const timer = setTimeout(() => pending.abort(), 35000);
           feedback("");
-          $("send").disabled = true;
+          setBusy(true);
           $("follow").hidden = true;
           $("status").className = "status";
           $("status").textContent = "Sending…";
@@ -952,32 +1050,41 @@
           }
           if (pending !== controller) return;
           const redact = text => token ? text.replaceAll(token, "[redacted]") : text;
-          $("status").className = response.ok ? "good" : "error";
+          $("status").className = response.status === 202 ? "status" : response.ok ? "good" : "error";
           $("status").textContent = response.status + " " + redact(response.statusText) +
             " · " + Math.round(performance.now() - start) + " ms";
           const lines = [];
-          for (const key of ["X-Request-ID", "Location", "ETag", "Hatch-Event"])
+          for (const key of ["X-Request-ID", "Location", "ETag", "Hatch-Event", "Hatch-Submission-ID", "Idempotency-Replayed"])
             if (response.headers.has(key)) lines.push(key + " " + redact(response.headers.get(key)));
           $("headers").replaceChildren(...lines.map(text => node("span", text)));
           if (!lines.length && !raw) $("headers").textContent = "No content";
-          deliveryStatus(following, response, raw);
+          let saved;
           if (raw) {
             try {
-              raw = JSON.stringify(JSON.parse(raw), null, 2);
+              saved = JSON.parse(raw);
+              raw = JSON.stringify(saved, null, 2);
             } catch {}
             $("output").textContent = redact(raw);
             $("output").hidden = false;
           }
+          const replayed = response.headers.get("Idempotency-Replayed")?.toLowerCase() === "true";
+          deliveryStatus(following, response, saved, replayed);
           const link = response.headers.get("Location");
-          if (response.ok && link && (!token || !link.includes(token))) offerFollow(link, response.headers.get("X-Request-ID"));
+          if (response.ok && link && (!token || !link.includes(token))) {
+            const submissionID = response.headers.get("Hatch-Submission-ID") ||
+              (replayed ? null : response.headers.get("X-Request-ID"));
+            offerFollow(link, submissionID);
+          }
         } catch (e) {
           if (pending && pending !== controller) return;
           $("status").textContent = "";
-          feedback(e.name === "AbortError" ? "Request timed out." : e.message, true);
+          const message = e.name === "AbortError" ? "Request timed out." : e.message;
+          const hint = pending && $("idempotency-key") ? " Retry the same request with the same key." : "";
+          feedback(message + hint, true);
         } finally {
           if (controller === pending) {
             controller = null;
-            $("send").disabled = false;
+            setBusy(false);
           }
         }
       };

@@ -18,17 +18,32 @@ import (
 func receiptExplorer() http.Handler {
 	const openapi = `{
 		"openapi":"3.0.3", "info":{"title":"Orders","version":"1"},
+		"components":{"securitySchemes":{"app":{"type":"http","scheme":"bearer"}}},
 		"paths":{
 			"/orders":{"post":{"operationId":"submit","x-hatch-publish":"orders.created","x-hatch-receipt":true,
 				"responses":{"202":{"description":"Accepted"}}}},
 			"/orders/{id}":{"get":{"operationId":"receipt",
 				"parameters":[{"in":"path","name":"id","required":true,"schema":{"type":"string"}}],
-				"responses":{"200":{"description":"Completed"},"404":{"description":"Pending"}}}}
+				"responses":{"200":{"description":"Completed"},"404":{"description":"Pending"}}}},
+			"/warehouses/{scope}/commands":{"post":{"operationId":"queue","security":[{"app":[]}],
+				"x-hatch-publish":"inventory.commands","x-hatch-receipt":true,"x-hatch-receipt-path":"/operations/{id}",
+				"parameters":[
+					{"name":"scope","in":"path","required":true,"schema":{"type":"string","example":"sample"}},
+					{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"}}
+				],
+				"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","example":{"action":"reserve"}}}}},
+				"responses":{"202":{"description":"Accepted"},"200":{"description":"Replay"}}}},
+			"/operations/{id}":{"get":{"operationId":"operation","security":[{"app":[]}],
+				"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],
+				"responses":{"200":{"description":"Completed"},"202":{"description":"Pending"}}}}
 		}
 	}`
 	const asyncapi = `{
 		"asyncapi":"3.0.0", "info":{"title":"Order events","version":"1"},
-		"channels":{"orders.created":{"address":"orders.created","messages":{"order":{"x-hatch-operation-id":"submit"}}}}
+		"channels":{
+			"orders.created":{"address":"orders.created","messages":{"order":{"x-hatch-operation-id":"submit"}}},
+			"inventory.commands":{"address":"inventory.commands","messages":{"command":{"x-hatch-operation-id":"queue"}}}
+		}
 	}`
 	mux := http.NewServeMux()
 	info.NewInfoHandler(

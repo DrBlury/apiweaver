@@ -104,6 +104,8 @@ Use `protoflow.CorrelationIDFromContext(ctx)` in a consumer to trace delivery. K
 
 The [offline event explorer](info/README.md#follow-a-request) links an HTTP operation to the topic it publishes. Follow the downstream handler, inspect an example and copy a command to exercise the handler locally.
 
+For asynchronous commands, [declare the receipt route](info/README.md#retry-a-command). The HTTP explorer keeps the same idempotency key across retries and checks the final receipt against the original submission ID.
+
 ![Generated order event contract with publisher, consumer, next channel and replay command](assets/order-events.png)
 
 ## Upgrading from v0.2.3

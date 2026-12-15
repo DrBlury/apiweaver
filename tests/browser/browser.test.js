@@ -106,6 +106,154 @@ async function receipts(page, delayed) {
   assert.equal(submissions, 1, "checking a receipt must never replay the POST");
 }
 
+async function operationReceipts(page, slow) {
+  const shop = origin + "/shop";
+  const key = page.locator("#idempotency-key");
+  const delivery = page.locator("#delivery");
+  const follow = page.locator("#follow");
+  const writes = [], errors = [];
+  let mode = "offline", pending = slow, reads = 0, location = "/operations/job-7";
+  page.on("pageerror", e => errors.push(e.message));
+  await page.route(shop + "/warehouses/sample/commands", route => {
+    const request = route.request();
+    assert.equal(request.method(), "POST");
+    assert.equal(request.headers().authorization, "Bearer demo-token");
+    writes.push(request.headers()["idempotency-key"]);
+    if (mode === "offline") return route.fulfill({ status: 503, json: { status: 503 } });
+    if (mode === "conflict") return route.fulfill({ status: 409, json: { status: 409 } });
+    const replay = ["replay", "unverified", "applied", "rejected"].includes(mode);
+    return route.fulfill({
+      status: replay ? 200 : 202,
+      headers: {
+        Location: location, "Hatch-Event": "queued", "X-Request-ID": replay ? "retry" : "original",
+        ...(replay && { "Idempotency-Replayed": "true" }),
+        ...(mode !== "unverified" && { "Hatch-Submission-ID": "original" }),
+      },
+      json: { id: "job-7", state: ["applied", "rejected"].includes(mode) ? mode : "pending" },
+    });
+  });
+  await page.route(shop + "/operations/job-7", route => {
+    const request = route.request();
+    assert.equal(request.method(), "GET");
+    assert.equal(request.headers().authorization, "Bearer demo-token");
+    assert.equal(request.headers()["idempotency-key"], undefined);
+    const waiting = ++reads === 1 || pending;
+    if (mode === "missing") return route.fulfill({ status: 404, json: { status: 404 } });
+    return route.fulfill({
+      status: waiting ? 202 : 200,
+      json: {
+        id: "job-7", correlation_id: mode === "unverified" ? "retry" : "original",
+        state: waiting ? "pending" : mode === "reject" ? "rejected" : "applied",
+      },
+    });
+  });
+  const submit = async code => {
+    const before = writes.length;
+    await page.locator("#send").click();
+    await page.locator("#status").filter({ hasText: new RegExp("^" + code + " ") }).waitFor();
+    assert.equal(writes.length, before + 1);
+  };
+  const back = async () => {
+    await page.evaluate(() => { window.location.hash = "queue"; });
+    await key.waitFor();
+  };
+  await page.goto(shop + "/info/openapi.html#queue");
+  const first = await key.inputValue();
+  assert.match(first, /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
+  await page.locator("#token").fill("demo-token");
+  await key.fill("invalid key");
+  await page.locator("#send").click();
+  assert.match(await page.locator("#feedback").innerText(), /1–128/);
+  assert.equal(writes.length, 0);
+  await key.fill(first);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async line => { window.copiedCommand = line; },
+    } });
+  });
+  await page.locator("#copy").click();
+  await page.waitForFunction(() => window.copiedCommand);
+  const curl = await page.evaluate(() => window.copiedCommand);
+  assert.ok(curl.includes("Idempotency-Key: " + first), "curl must retry the same command");
+  assert.ok(curl.includes("$HATCH_API_TOKEN") && !curl.includes("demo-token"), "curl exposed bearer token");
+  await submit(503);
+  assert.match(await delivery.innerText(), /same key/);
+  assert.equal(await key.inputValue(), first);
+  await page.locator("#reset").click();
+  assert.equal(await key.inputValue(), first);
+  mode = "accepted";
+  await submit(202);
+  mode = "replay";
+  await submit(200);
+  assert.match(await delivery.innerText(), /Key reused.*pending/);
+  assert.deepEqual(writes, [first, first, first]);
+  const headers = await page.locator("#headers").innerText();
+  assert.match(headers, /Hatch-Submission-ID original/);
+  assert.match(headers, /Idempotency-Replayed true/);
+  assert.match(headers, /X-Request-ID retry/);
+  assert.equal(reads, 0, "receipt GET requires an explicit click");
+  await follow.click();
+  if (slow) {
+    await delivery.filter({ hasText: "Still processing" }).waitFor({ timeout: 15000 });
+    assert.doesNotMatch(await delivery.innerText(), /matches/);
+    assert.doesNotMatch(await page.locator("#status").getAttribute("class"), /good/);
+    pending = false;
+    await page.locator("#send").click();
+  }
+  await delivery.filter({ hasText: "matches the original request ID" }).waitFor();
+  assert.ok(reads > 1, "expected GET retry on a pending 202");
+  assert.equal(writes.length, 3);
+  assert.equal(await page.locator("#topic-link").getAttribute("href"), shop + "/info/asyncapi.html#inventory.commands");
+  await back();
+  assert.equal(await key.inputValue(), first);
+  mode = "applied";
+  await submit(200);
+  assert.match(await delivery.innerText(), /Key reused.*applied/);
+  mode = "conflict";
+  await submit(409);
+  assert.match(await delivery.innerText(), /different command/);
+  assert.equal(await key.inputValue(), first);
+  await page.locator("#new-key").click();
+  const next = await key.inputValue();
+  assert.notEqual(next, first);
+  location = "/shop/operations/job-7";
+  mode = "reject";
+  await submit(202);
+  assert.equal(writes.at(-1), next);
+  await follow.click();
+  await delivery.filter({ hasText: "Command rejected" }).waitFor();
+  assert.match(await delivery.getAttribute("class"), /error/);
+  assert.match(await page.locator("#status").getAttribute("class"), /error/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
+
+  await back();
+  mode = "rejected";
+  await submit(200);
+  assert.match(await delivery.innerText(), /Key reused.*rejected/);
+  assert.match(await page.locator("#status").getAttribute("class"), /error/);
+  const supplied = "Retry_7:west.01";
+  await key.fill(supplied);
+  mode = "unverified";
+  await submit(200);
+  assert.match(await delivery.innerText(), /cannot be verified/);
+  assert.equal(writes.at(-1), supplied);
+  await follow.click();
+  await delivery.filter({ hasText: "Could not match" }).waitFor();
+  mode = "missing";
+  const beforeMissing = reads;
+  await page.locator("#send").click();
+  await page.locator("#status").filter({ hasText: "404" }).waitFor();
+  assert.equal(reads, beforeMissing + 1, "an unknown operation must not poll like a pending receipt");
+  assert.equal(await delivery.isVisible(), false);
+  await back();
+  mode = "replay";
+  for (location of ["//outside.invalid/operations/job-7", "/orders/job-7", "/operations/..", "/operations/a%2Fb", "/operations/job-7?extra"]) {
+    await submit(200);
+    assert.equal(await follow.isVisible(), false, "unexpected link for " + location);
+  }
+  assert.deepEqual(errors, []);
+}
+
 for (const name of (process.env.APIWEAVER_TEST_BROWSER || "chromium").split(",")) {
   test(name, async t => {
     if (name === "webkit" && !webKitAvailable()) {
@@ -127,6 +275,7 @@ for (const name of (process.env.APIWEAVER_TEST_BROWSER || "chromium").split(",")
         page.setDefaultTimeout(7500);
         await quote(page);
         await receipts(page, width > 800);
+        await operationReceipts(page, width > 800);
       });
     }
   });
