@@ -15,7 +15,7 @@ go test -race -count=1 -cover ./...
 go build -mod=readonly ./...
 ```
 
-Formatting should print no paths. The race detector requires a supported platform and C toolchain. The Linux CI jobs exercise Go 1.25.4, 1.26 and 1.27 with race detection. macOS and Windows run the portable suite. Run `GOTOOLCHAIN=go1.26.12 task lint-go` for the pinned linter. The lint job compiles v2.11.3 on Go 1.26.
+Formatting should print no paths. The race detector requires a supported platform and C toolchain. The Linux CI jobs exercise Go 1.25.4, 1.26 and 1.27 with race detection. macOS and Windows run the portable suite. Run `task lint` for the pinned linter. This task uses Go 1.26.12 to match the CI lint job, even if your regular builds use another toolchain. Select an installed 1.26 patch with `task lint LINT_TOOLCHAIN=go1.26.12`. The task reuses golangci-lint v2.11.3 built with Go 1.26 when available and builds that version in the Go cache otherwise. The installer retries transient download errors up to twice on the same runner. Checksum mismatches and lint findings still fail the job.
 
 ## Where to make a change
 
