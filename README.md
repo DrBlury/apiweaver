@@ -1,33 +1,12 @@
-# APIWeaver
+# ![APIWeaver](assets/banner.jpg)
 
-> Composable building blocks for resilient Go APIs: consistent responders,
-> self-documenting info endpoints, and pragmatic health probes.
+**Give every Go endpoint a consistent response.** APIWeaver packages request decoding, JSON errors, readiness probes and OpenAPI routing into independent packages for `net/http` handlers.
 
-## Table of Contents
+[Install](#install) · [Quick start](#quick-start) · [Examples](#examples) · [Router](#router) · [Development](#development)
 
-- [APIWeaver](#apiweaver)
-  - [Table of Contents](#table-of-contents)
-  - [Highlights](#highlights)
-  - [Packages at a Glance](#packages-at-a-glance)
-  - [Install](#install)
-  - [Quick Start](#quick-start)
-  - [Examples](#examples)
-  - [Router](#router)
-  - [Health, Docs \& Probes](#health-docs--probes)
-  - [Tooling \& Generation](#tooling--generation)
-  - [Development](#development)
+## Start with one endpoint
 
-## Highlights
-
-- Functional options everywhere; wire only the collaborators you care about.
-- Shared `Responder` keeps JSON envelopes, trace IDs, and structured logs in
-  sync across handlers.
-- `InfoHandler` exposes `/status`, `/version`, and `/docs` (with an embedded
-  OpenAPI viewer) in just a few lines.
-- Probe adapters convert database/client checks into HTTP-friendly readiness
-  handlers.
-- Lightweight helpers (`jsonutil`) wrap [sonic](https://github.com/bytedance/sonic)
-  for high-throughput encoding without sprinkling boilerplate through your code.
+Use `responder` to decode a request and return a predictable error when the input is invalid. Add `probe` when the service depends on a database, then expose its version and API documentation with `info`. You can keep your existing router throughout.
 
 ## Packages at a Glance
 
@@ -51,8 +30,7 @@ go get github.com/drblury/apiweaver/jsonutil
 go get github.com/drblury/apiweaver/router
 ```
 
-> Requires Go 1.21+ (module declares 1.25) so you can rely on the latest stdlib
-> improvements and generics.
+> Requires Go 1.25.4 or newer, as specified in [go.mod](go.mod).
 
 ## Quick Start
 
