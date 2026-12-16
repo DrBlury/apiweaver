@@ -61,6 +61,9 @@ When both documents are enabled, **Events** and **HTTP API** link the offline vi
 3. Switch to **JSON** for deliberate negative tests, unmodeled properties or exact numeric text. The viewer stays in JSON mode when the form would lose information, such as a repeated property name or an unsafe integer. **Reset** returns to the operation’s example. It does not undo a write.
 4. For a bearer route in a local Hatch service, open the project’s `.env`. Paste the value of `HATCH_API_TOKEN` into **Bearer token**, without the variable name, quotation marks or `Bearer` prefix. The API key and the dashboard keys serve different roles. For another service, obtain the bearer token from the API owner.
 5. Where the contract lists a public, parameter-free `GET /readyz`, **Check connection without a token** checks readiness on an authenticated form without replacing your draft or submitting it. A ready server can still refuse a request. **Send request** sends the selected operation.
+6. Read **Response** before sending again. HTTP 202 means the server accepted the request for processing. If the service offers **Open receipt** or **Open Live flow**, use that to check what happened next. **Edit request** returns to the current draft. It keeps your values and does not send anything.
+
+A malformed JSON body or a missing token stops the request locally. HTTP 401 means the service received the request and rejected the credentials. The explorer points to the token field and keeps your other entries. If you have already moved on when a slow reply arrives, look under **Response** for the result.
 
 In a Hatch explorer, application endpoints appear first. Choose **Show health & docs** to see the rest. A search or HTTP method filter also includes those routes.
 

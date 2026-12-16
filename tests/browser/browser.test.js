@@ -218,8 +218,11 @@ async function operationReceipts(page, slow) {
   await key.fill("invalid key");
   await page.locator("#send").click();
   assert.match(await page.locator("#feedback").innerText(), /1–128/);
+  assert.equal(await key.getAttribute("aria-describedby"), "feedback key-help");
+  assert.ok(await key.evaluate(el => document.activeElement === el));
   assert.equal(writes.length, 0);
   await key.fill(first);
+  assert.equal(await key.getAttribute("aria-describedby"), "key-help");
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: {
       writeText: async line => { window.copiedCommand = line; },

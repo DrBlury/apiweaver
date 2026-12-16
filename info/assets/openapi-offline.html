@@ -63,9 +63,12 @@
       .exports input { width: 15px; height: 15px; accent-color: var(--accent); margin: 0 }
       #export-options .note { flex: 1 1 280px; font-size: 12px }
       #feedback, #delivery { margin-top: 12px }
+      #response { scroll-margin-top: 16px }
       #response .head { margin-bottom: 12px }
+      #feedback { scroll-margin-top: 16px }
+      #edit-request { margin-top: 14px; font-size: 13px; color: var(--accent) }
       #status { font: 600 13px/1.5 var(--mono); overflow-wrap: anywhere }
-      #headers { display: flex; flex-wrap: wrap; gap: 6px 12px }
+      #headers { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 12px }
       #headers span { min-width: 0; overflow-wrap: anywhere; font: 12px/1.6 var(--mono) }
       #delivery.good { color: var(--green) }
       #delivery.error { color: var(--warn) }
@@ -77,7 +80,8 @@
         min-height: 36px; font-size: 13px; font-weight: 600;
       }
       #open-flow:hover { border-color: currentColor }
-      #flow-help { margin-bottom: 14px; max-width: 46ch }
+      #flow-link { margin-block: 14px }
+      #flow-help { margin-top: 6px; max-width: 46ch; font-size: 12px }
       #trace code { display: block; color: var(--green); overflow-wrap: anywhere; font-size: 13px; user-select: all }
       #trace p { margin-top: 7px; font-size: 12px }
       #follow { margin-top: 14px; color: var(--accent) }
@@ -205,7 +209,7 @@
         </form>
         <section class="panel" id="response">
           <div class="head">
-            <h2>Response</h2>
+            <h2 id="response-title" tabindex="-1" aria-describedby="status">Response</h2>
             <span class="status" id="status" role="status"></span>
           </div>
           <div id="first-send" hidden>
@@ -214,8 +218,16 @@
             <button type="button" id="try-public" hidden>Check connection without a token</button>
             <p class="note" role="status" id="readiness"></p>
           </div>
-          <p class="note" id="headers"></p>
           <p class="note" id="delivery" role="status" hidden></p>
+          <button id="follow" type="button" hidden>Open record →</button>
+          {{if .HatchTrace}}{{if .LiveFlowPort}}
+          <div id="flow-link" hidden>
+            <a id="open-flow" target="_blank" rel="noopener noreferrer" aria-describedby="flow-help"
+               data-api-port="{{.HatchAPIPort}}" data-port="{{.LiveFlowPort}}">Open Live flow <span aria-hidden="true">↗</span></a>
+            <p class="note" id="flow-help">Follow this request in a new Protoflow tab. Check the service name and use its read key.</p>
+          </div>
+          {{end}}{{end}}
+          <p class="note" id="headers"></p>
           <div class="head" id="body-tools" hidden>
             <span class="meta" id="body-size"></span>
             <select id="view-mode" aria-label="Response format">
@@ -224,16 +236,9 @@
             </select>
           </div>
           <pre id="output" tabindex="0" hidden></pre>
-          <button id="follow" type="button" hidden>Open record →</button>
+          <button id="edit-request" type="button" hidden>↑ Edit request</button>
           {{if .HatchTrace}}
           <div id="trace" hidden>
-            {{if .LiveFlowPort}}
-            <div id="flow-link" hidden>
-              <a id="open-flow" target="_blank" rel="noopener noreferrer" aria-describedby="flow-help"
-                 data-api-port="{{.HatchAPIPort}}" data-port="{{.LiveFlowPort}}">Open Live flow <span aria-hidden="true">↗</span></a>
-              <p class="note" id="flow-help">Opens this request in Protoflow in a new tab. Check the service name and unlock with its read key.</p>
-            </div>
-            {{end}}
             <div class="head"><strong id="trace-label">Follow in Protoflow</strong><button type="button" id="copy-trace">Copy trace command</button></div>
             <code id="trace-command"></code>
             <p id="trace-result" role="status" class="note"></p>
@@ -425,11 +430,55 @@
         select(op);
         focusDetail($("path"));
       }
-      function feedback(text, error = false) {
-        $("feedback").textContent = text;
-        $("feedback").hidden = !text;
-        $("feedback").className = error ? "note error" : "note";
+      const notice = $("feedback");
+      let marked;
+      function invalid(control, message) {
+        return Object.assign(new Error(message), {control});
       }
+      function feedback(text, error = false, control = null) {
+        if (marked) {
+          const {field, description} = marked;
+          field.removeAttribute("aria-invalid");
+          if (description) field.setAttribute("aria-describedby", description);
+          else field.removeAttribute("aria-describedby");
+          marked = null;
+        }
+        if (control) {
+          const description = control.getAttribute("aria-describedby");
+          marked = {field: control, description};
+          control.setAttribute("aria-invalid", "true");
+          control.setAttribute("aria-describedby", description ? "feedback " + description : "feedback");
+          if (control === $("body")) $("bodyLabel").before(notice);
+          else (control.closest(".key-field") || control.closest("label")).after(notice);
+        } else {
+          $("request").append(notice);
+        }
+        notice.textContent = text;
+        notice.hidden = !text;
+        notice.className = error ? "note error" : "note";
+      }
+
+      // Keep the correction and the field together even on a short screen.
+      // Show the start of the editor when it is taller than the viewport.
+      function showProblem(control, help = notice) {
+        if (!control) {
+          notice.scrollIntoView({block: "nearest"});
+          return;
+        }
+        control.focus({preventScroll: true});
+        const field = control.getBoundingClientRect(), hint = help.getBoundingClientRect();
+        if (Math.min(field.top, hint.top) < 8 || Math.max(hint.bottom, field.bottom) > innerHeight - 8) {
+          if (control === $("body")) help.scrollIntoView({block: "start"});
+          else control.scrollIntoView({block: "center"});
+        }
+      }
+      function showResponse() {
+        $("response-title").focus({preventScroll: true});
+        const panel = $("response").getBoundingClientRect();
+        if (panel.top < 8 || panel.top + Math.min(panel.height, innerHeight * 0.6) > innerHeight)
+          $("response").scrollIntoView({block: "start"});
+      }
+      $("edit-request").onclick = () => focusDetail($("path"));
       function drawTopic() {
         const link = $("topic-link");
         if (!link) return;
@@ -495,19 +544,24 @@
           if ($("trace-command").textContent === line) $("trace-result").textContent = result;
         };
       }
-      function clearResponse() {
+      function clearResult() {
         showTrace();
-        controller?.abort();
-        controller = null;
-        receipt = null;
-        setBusy(false);
+        $("edit-request").hidden = true;
         $("follow").hidden = true;
         $("follow").onclick = null;
         $("delivery").hidden = true;
         resetPreview();
-        resetExport();
         $("status").textContent = "";
         $("headers").textContent = "";
+      }
+      function clearResponse() {
+        controller?.abort();
+        controller = null;
+        receipt = null;
+        setBusy(false);
+        feedback("");
+        clearResult();
+        resetExport();
         firstSteps(selected);
         drawTopic();
       }
@@ -623,19 +677,19 @@
           if (placeholders && !entered && !input.required) continue;
           const value = placeholders ? "<" + name.replace(/[^A-Za-z0-9_-]/g, "_") + ">" : entered;
           if (!placeholders && input.id === "idempotency-key" && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(input.value))
-            throw Error("Use 1–128 characters for the key. Start with a letter or digit and use only letters, digits, dot, underscore, colon or hyphen.");
-          if (!value && input.required) throw Error("Provide " + name + ".");
+            throw invalid(input, "Use 1–128 characters for the key. Start with a letter or digit and use only letters, digits, dot, underscore, colon or hyphen.");
+          if (!value && input.required) throw invalid(input, "Provide " + name + ".");
           if (!value) continue;
           if (param.in === "path") {
             if (!path.includes("{" + name + "}") || /[{}\\/]/.test(name) ||
                 value === "." || value === ".." || /[\\/%?#\u0000-\u001f\u007f]/.test(value))
-              throw Error("Invalid path parameter.");
+              throw invalid(input, "Use one path segment without slashes, % signs, ? or #.");
             path = path.replaceAll("{" + name + "}", encodeURIComponent(value));
           } else if (param.in === "query") {
             query.set(name, value);
           } else if (param.in === "header") {
             if (!/^[A-Za-z0-9-]+$/.test(name) || forbiddenHeader.test(name) || /[^\x20-\x7e]/.test(value))
-              throw Error("Invalid or reserved header.");
+              throw invalid(input, "Invalid or reserved header. Use printable ASCII for the value.");
             headers[name] = value;
           } else {
             throw Error("Only path, query and header parameters are supported.");
@@ -654,7 +708,7 @@
           const raw = $("body").value.trim();
           if (!placeholders) {
             try { JSON.parse(raw); }
-            catch { throw Error("Enter a valid JSON body."); }
+            catch { throw invalid($("body"), "Enter a valid JSON body. Check quotes, commas and matching brackets."); }
           }
           headers["Content-Type"] = "application/json";
           init.body = placeholders ? "<JSON_BODY>" : raw;
@@ -759,7 +813,7 @@
         const allowOnce = event.target === $("include-values") && event.target.checked;
         resetExport();
         $("include-values").checked = allowOnce;
-        feedback("");
+        if (!marked || event.target === marked.field) feedback("");
       });
       const files = {
         curl: ["request.sh", "sh request.sh", "a POSIX shell and curl"],
@@ -787,7 +841,8 @@
           setTimeout(() => URL.revokeObjectURL(link.href), 15000);
           feedback(include ? "Request file prepared with your data. Review it before running or sharing." : "Template prepared. Replace the placeholders before running.");
         } catch (e) {
-          feedback(e.message, true);
+          feedback(e.message, true, e.control);
+          if (e.control) showProblem(e.control);
         } finally {
           resetExport();
         }
@@ -810,10 +865,10 @@
           }
         } catch (e) {
           resetExport();
-          feedback(e.message, true);
+          feedback(e.message, true, e.control);
+          if (e.control) showProblem(e.control);
         }
       };
-      $("token").oninput = () => $("token").removeAttribute("aria-invalid");
       $("reset").onclick = () => select(selected);
       $("picker").onchange = () => openOperation(operations.find(op => op.id === $("picker").value));
       window.addEventListener("pagehide", () => {
@@ -1042,18 +1097,15 @@
         event.preventDefault();
         checkReceiptID();
         if (controller) return;
-        let pending;
+        let pending, reveal;
         const following = receipt;
-        showTrace();
-        $("delivery").hidden = true;
+        const movedOn = new AbortController();
         try {
           const { url, init } = request();
           const token = selected.auth === "bearer" ? $("token").value.trim() : "";
           if (selected.auth === "bearer") {
             if (!token || !/^[A-Za-z0-9._~+\/-]+=*$/.test(token)) {
-              $("token").focus();
-              $("token").setAttribute("aria-invalid", "true");
-              throw Error("Paste just the " + tokenName + " value, without quotes or a Bearer prefix.");
+              throw invalid($("token"), "Paste just the " + tokenName + " value, without quotes or a Bearer prefix.");
             }
             init.headers.Authorization = "Bearer " + token;
           }
@@ -1063,13 +1115,14 @@
           const timer = setTimeout(() => pending.abort(), 35000);
           feedback("");
           setBusy(true);
-          $("follow").hidden = true;
+          clearResult();
+          // A slow reply must not take focus back from a new edit or navigation.
+          for (const type of ["pointerdown", "keydown", "input", "wheel", "touchmove", "focusin"])
+            document.addEventListener(type, () => movedOn.abort(), {passive: true, signal: movedOn.signal});
           $("status").className = "status";
           $("first-send").hidden = true;
           $("status").textContent = "Sending…";
-          resetPreview();
           resetExport();
-          $("headers").textContent = "";
           const start = performance.now();
           let response, body, reads;
           try {
@@ -1093,10 +1146,7 @@
             if (response.headers.has(key)) lines.push(key + " " + redact(response.headers.get(key)));
           $("headers").replaceChildren(...lines.map(text => node("span", text)));
           if (!lines.length && !body.raw) $("headers").textContent = "No content";
-          if (response.status === 401 && selected.auth === "bearer") {
-            $("token").setAttribute("aria-invalid", "true");
-            feedback("This service did not accept the token. Check its current " + tokenName + " value before trying again.", true);
-          }
+          $("edit-request").hidden = false;
           const saved = present(body, redact, reads);
           const replayed = response.headers.get("Idempotency-Replayed")?.toLowerCase() === "true";
           deliveryStatus(following, response, saved, replayed);
@@ -1110,18 +1160,31 @@
                    saved.correlation_id === following.submissionID &&
                    redact(following.submissionID) === following.submissionID)
             showTrace(following.submissionID);
+          if (response.status === 202 && selected.publishes && !selected.receipt)
+            showDelivery("Accepted for processing. This response does not confirm delivery.", "pending");
+          if (response.status === 401 && selected.auth === "bearer" && token === enteredToken) {
+            feedback("HTTP 401. This service did not accept the token. Check its current " + tokenName + " value.", true, $("token"));
+            reveal = () => showProblem($("token"));
+          } else reveal = showResponse;
         } catch (e) {
           if (pending && pending !== controller) return;
-          $("status").textContent = "";
+          clearResult();
           const message = pending?.signal.reason === "stopped" ? "Stopped waiting. The server may still finish this request." :
             e.name === "AbortError" ? "Request timed out." : e.message;
           const hint = pending && $("idempotency-key") ? " Retry the same request with the same key." : "";
-          feedback(message + hint, true);
+          feedback(message + hint, true, e.control);
+          if (!e.control) $("client-tools").before(notice);
+          if (e.control || !$("fields").contains(document.activeElement))
+            reveal = () => showProblem(e.control);
         } finally {
           if (controller === pending) {
             controller = null;
             setBusy(false);
           }
+          // Hiding Stop waiting can remove a whole row above the result.
+          const shouldReveal = !movedOn.signal.aborted;
+          movedOn.abort();
+          if (shouldReveal) reveal?.();
         }
       };
 
