@@ -71,6 +71,8 @@ The HTTP explorer should send a valid order and open its receipt. Check the even
 
 For changes to JSON validation or retries, replace the storefront command above with `hatch init storefront --scenario reconciliation`. From a second terminal in the generated directory, run `hatch exercise --scope review-1`. Follow the first request ID from the receipt to the history page. Stop and restart the service, then use `hatch exercise --check review-1` to verify the result without sending another payment.
 
+For request editor changes, use [the shipping test](tests/browser/nested.js) to exercise a second contract. Check an omitted property, an explicit false, adding and removing a row, a collapsed validation error and a switch to raw JSON. Assert the exact server payload and write count. A failed conversion must preserve the editor text byte for byte.
+
 Include a case with two `amount_cents` keys, one spelled with a JSON escape. Expect HTTP 400 before the handler, an unchanged account and an unused idempotency key. A valid submission may then use that key exactly once. A changed valid amount under the same key should return 409. See the [request tests](router/json_request_test.go) for nested objects, media types and body replay.
 
 ## Submit a patch

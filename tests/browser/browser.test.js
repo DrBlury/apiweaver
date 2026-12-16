@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { chromium, firefox, webkit } from "playwright";
 import { catalog } from "./catalog.js";
 import { guidedRequest } from "./fields.js";
+import { nestedRequest } from "./nested.js";
 
 const origin = process.env.QUOTES_URL;
 assert.match(origin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -387,6 +388,7 @@ for (const name of (process.env.APIWEAVER_TEST_BROWSER || "chromium").split(",")
         await quote(page);
         await clientFiles(page, name === "chromium" && width > 800 && process.platform !== "win32");
         await guidedRequest(context, origin);
+        await nestedRequest(context, origin);
         await receipts(page, width > 800);
         await operationReceipts(page, width > 800);
         await catalog(context, origin);

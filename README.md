@@ -38,6 +38,7 @@ The first response is `200` with `{"total_cents":3180}`. In **Fields**, change `
 [![A request and its 3180-cent response in the bundled HTTP explorer](assets/quote-calculator.png)](info/README.md#explore-a-large-contract)
 
 - Press `/` to search by method, path, operation, parameter or topic. Open a result with Enter. Sending the request is a separate action.
+- For a nested request, [edit an address and add line items](info/README.md#edit-an-address-and-a-list-of-items) in **Fields**. Leave an optional property out by clearing **Include**.
 - Open **Copy a client example** to copy or save [a caller for your own app](info/README.md#export-a-client-example). Choose Go, curl, Node.js or Python. Templates contain placeholders. Check your fields before choosing **Include request data** for one export. Bearer credentials come from the environment.
 - Reopen a recent operation without repeating a write. The page retains up to twelve route templates, timings and statuses. Reloading clears that history.
 

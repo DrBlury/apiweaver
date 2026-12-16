@@ -57,12 +57,20 @@ When both documents are enabled, **Events** and **HTTP API** link the offline vi
 ## Make the first request
 
 1. Open a route. The explorer fills in example data from the OpenAPI contract. Read the selected method and path before sending. A POST, PUT, PATCH or DELETE can change real data.
-2. **Fields** shows up to ten simple properties, with controls for booleans, numbers, strings and lists of strings. Turn **Include** off to omit an optional field. A value of `false` or `0` still counts as a supplied value. The form checks basic lengths and bounds. Server validation still applies.
-3. Switch to **JSON** for deliberate negative tests, nested objects or exact numeric text. The viewer stays in JSON mode when the form would lose information, such as a repeated property name or an unsafe integer. **Reset** returns to the operation’s example. It does not undo a write.
+2. **Fields** starts with the contract’s example. Use the controls for text, choices, numbers, booleans, lists of text and nested records. Turn **Include** off to omit an optional field. A value of `false` or `0` still counts as a supplied value. The form checks basic lengths and bounds. Server validation still applies.
+3. Switch to **JSON** for deliberate negative tests, unmodeled properties or exact numeric text. The viewer stays in JSON mode when the form would lose information, such as a repeated property name or an unsafe integer. **Reset** returns to the operation’s example. It does not undo a write.
 4. For a bearer route in a local Hatch service, open the project’s `.env`. Paste the value of `HATCH_API_TOKEN` into **Bearer token**, without the variable name, quotation marks or `Bearer` prefix. The API key and the dashboard keys serve different roles. For another service, obtain the bearer token from the API owner.
 5. Where the contract lists a public, parameter-free `GET /readyz`, **Check connection without a token** checks readiness on an authenticated form without replacing your draft or submitting it. A ready server can still refuse a request. **Send request** sends the selected operation.
 
 In a Hatch explorer, application endpoints appear first. Choose **Show health & docs** to see the rest. A search or HTTP method filter also includes those routes.
+
+### Edit an address and a list of items
+
+In this [shipping test](../tests/browser/nested.js), a single request includes a destination, a service level and line items. Choose a shipping method from the list. Select **Add item** for another line. A new line uses the contract’s example values. Check the SKU and quantity before sending. **Remove** is available above the minimum count. Fold a finished item by pressing its heading. If an input is invalid, the form opens that item and focuses the problem.
+
+[![A two-item shipment accepted by a local Hatch webhook, with a request ID for Protoflow](../assets/shipment-fields.png)](../assets/shipment-fields.png)
+
+For a compact form, use up to 32 properties per object, five levels and 64 fields across the expanded request. The editor supports up to 40 object rows per list and 32 distinct text choices per selector. Larger payloads, sensitive field names, nullable values, composed schemas and examples that cannot round-trip safely stay in the JSON editor. A service still has to validate its input. The screenshot shows a Hatch service returning HTTP 202. The independent browser test uses a stub that returns HTTP 201.
 
 ## Explore a large contract
 

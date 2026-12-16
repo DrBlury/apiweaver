@@ -37,6 +37,34 @@
   #try-public, #service-toggle { margin-top: 12px; font-size: 13px; color: var(--accent) }
   #readiness:not(:empty) { margin-top: 8px }
   #service-toggle { align-self: flex-start; padding-inline: 8px; margin-block: 0 4px }
+  #fields .field-group, #fields .list-row {
+    display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr));
+    min-width: 0; gap: 12px; padding: 12px; margin: 6px 0 0;
+    border-radius: 12px; border: 1px solid var(--line); background: var(--bg)
+  }
+  #fields .field-group:disabled, #fields .note:empty { display: none }
+  #fields .list-row { background: var(--surface); margin: 0 }
+  #fields .list-row > .field-top { grid-column: 1 / -1 }
+  #fields .item-fields:not([hidden]) {
+    display: grid; grid-column: 1 / -1; min-width: 0;
+    grid-template-columns: repeat(auto-fit,minmax(min(126px,100%),1fr)); gap: 12px
+  }
+  #fields .list-row:has([aria-invalid]) { border-color: var(--warn) }
+  #fields .item-title { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 5px 0; min-height: 34px }
+  #fields .item-title::before { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; margin-left: 2px; transform: rotate(-45deg) }
+  #fields .item-title[aria-expanded=true]::before { transform: rotate(45deg); margin-bottom: 4px }
+  #fields .item-title:hover { color: var(--accent) }
+  #fields .field-group .field-group { border-width: 0 0 0 2px; padding: 0 0 0 8px; border-radius: 0 }
+  #fields .item-title, #fields .item-count { font: 600 12px/1.5 var(--mono); color: var(--muted) }
+  #fields .add-item, #fields .remove-item { padding: 6px 10px; font-size: 13px; min-height: 34px }
+  #fields .add-item { color: var(--accent) }
+  #fields .remove-item { background: none; border-color: transparent; padding-inline: 5px }
+  #fields .remove-item:enabled:hover { color: var(--warn) }
+  #fields .remove-item:disabled { display: none }
+  @media(max-width: 800px) {
+    #fields .add-item, #fields .remove-item { min-height: 42px }
+    #fields .field-group, #fields .list-row { padding: 9px }
+  }
 </style>
 {{end}}
 
@@ -44,39 +72,60 @@
       // Keep one request body. Only offer the form when conversion can preserve
       // its keys and values. Raw JSON may contain repeated keys, large IDs or
       // representations whose original bytes matter to a client.
+      const maxControls = 64;
       function fieldPlan(schema, raw) {
-        const s = resolve(schema);
-        if (!s.properties || s.oneOf || s.anyOf || s.allOf || s.not || s.discriminator ||
-            raw.length > 32768 || typeof s.properties !== "object") return;
-        const names = Object.keys(s.properties);
-        if (!names.length || names.length > 10 || names.some(name =>
-          !name || name.length > 80 || sensitiveName.test(name) || ["__proto__", "prototype", "constructor"].includes(name))) return;
+        if (raw.length > 32768) return;
         let values;
         try { values = JSON.parse(raw); } catch { return; }
-        if (!values || typeof values !== "object" || Array.isArray(values) ||
-            Object.keys(values).some(key => !names.includes(key))) return;
         // Don't round, reorder, strip duplicate keys or reinterpret escape sequences.
         if (JSON.stringify(values) !== raw.replace(/"(?:[^"\\]|\\.)*"|\s+/g, part => part[0] === '"' ? part : "")) return;
+        return objectPlan(resolve(schema), values, 1, { left: maxControls });
+      }
+
+      function objectPlan(s, values, depth, budget) {
+        if (depth > 5 || !s.properties || s.oneOf || s.anyOf || s.allOf || s.not || s.discriminator ||
+            typeof s.properties !== "object" || Array.isArray(s.properties) || s.readOnly || s.writeOnly || s.nullable) return;
+        const names = Object.keys(s.properties);
+        if (!names.length || names.length > 32 || (budget.left -= names.length) < 0 ||
+            names.some(name => !name || name.length > 80 || sensitiveName.test(name) ||
+              ["__proto__", "prototype", "constructor"].includes(name))) return;
+        if (!values || typeof values !== "object" || Array.isArray(values) ||
+            Object.keys(values).some(key => !names.includes(key))) return;
         const fields = [];
         for (const name of names) {
           const rule = resolve(s.properties[name]);
           const type = rule.type;
-          if (!["string", "boolean", "integer", "number", "array"].includes(type) ||
-              rule.readOnly || rule.writeOnly || rule.format === "password" || rule.enum || rule.oneOf || rule.anyOf || rule.allOf ||
-              rule.exclusiveMinimum || rule.exclusiveMaximum || rule.nullable) return;
-          const array = type === "array";
-          if (array && resolve(rule.items).type !== "string") return;
+          if (!["string", "boolean", "integer", "number", "array", "object"].includes(type) ||
+              rule.readOnly || rule.writeOnly || rule.format === "password" || rule.oneOf || rule.anyOf || rule.allOf ||
+              rule.not || rule.discriminator || rule.exclusiveMinimum || rule.exclusiveMaximum || rule.nullable) return;
           const required = Array.isArray(s.required) && s.required.includes(name);
           const included = Object.hasOwn(values, name);
           if (required && !included) return;
           const value = included ? values[name] : example(rule);
-          if (array) {
-            if (!Array.isArray(value) || value.length > 40 ||
-                value.some(item => typeof item !== "string" || !item || /[\r\n]/.test(item))) return;
+          const field = { name, type, rule, value, included, required, depth };
+          if (rule.enum !== undefined && (type !== "string" || !Array.isArray(rule.enum) || !rule.enum.includes(value) ||
+            rule.enum.length > 32 || new Set(rule.enum).size !== rule.enum.length ||
+            rule.enum.some(v => typeof v !== "string" || v.length > 128 || /[\r\n]/.test(v)))) return;
+          if (type === "object") {
+            field.group = objectPlan(rule, value, depth + 1, budget);
+            if (!field.group) return;
+          } else if (type === "array") {
+            if (!Array.isArray(value) || value.length > 40) return;
+            const item = resolve(rule.items);
+            if (item.type === "object") {
+              field.rows = [];
+              for (const record of value) {
+                const child = objectPlan(item, record, depth + 1, budget);
+                if (!child) return;
+                field.rows.push(child);
+              }
+              if (!value.length && !objectPlan(item, example(item), depth + 1, { left: maxControls })) return;
+            } else if (item.type !== "string" ||
+                value.some(v => typeof v !== "string" || !v || /[\r\n]/.test(v))) return;
           } else if (type === "integer" ? !Number.isSafeInteger(value) :
                      typeof value !== type || (type === "number" && (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER))) return;
           if (type === "string" && /\r/.test(value)) return;
-          fields.push({ name, type, rule, value, included, required });
+          fields.push(field);
         }
         return { fields, values };
       }
@@ -98,27 +147,47 @@
           range && (range + " " + unit).trim()].filter(Boolean).join(" · ");
       }
 
-      let editor;
+      let editor, fieldNumber;
       function mountFields(plan) {
+        fieldNumber = 0;
+        editor = plan;
+        $("fields").replaceChildren(buildFields(plan));
+        syncBody(false);
+      }
+
+      function buildFields(plan) {
         const fragment = document.createDocumentFragment();
-        for (const [i, field] of plan.fields.entries()) {
+        for (const field of plan.fields) {
           const { name, type, rule, value, included, required } = field;
-          const multi = type === "array" || (type === "string" && (value.includes("\n") || value.length > 50));
-          const group = node("section", "", multi ? "wide" : "");
+          const structured = field.group || field.rows;
+          const multi = !rule.enum && (type === "array" || (type === "string" && (value.includes("\n") || value.length > 50)));
+          const group = node("section", "", multi || structured ? "wide" : "");
           const top = node("div", "", "field-top");
-          const label = node("label", name, "field-name");
-          label.htmlFor = "field-" + i;
+          const label = node(structured ? "span" : "label", name, "field-name");
+          const id = "field-" + fieldNumber++;
           top.append(label);
-          const input = node(type === "boolean" ? "select" : multi ? "textarea" : "input", "");
-          if (type === "boolean") {
-            input.add(new Option("True", "true"));
-            input.add(new Option("False", "false"));
-          } else if (multi) input.rows = Math.min(5, Math.max(2, type === "array" ? value.length : 3));
-          if (type === "integer" || type === "number") input.inputMode = "decimal";
-          input.id = label.htmlFor;
-          input.autocomplete = "off";
-          input.spellcheck = false;
-          input.value = type === "array" ? value.join("\n") : String(value);
+          const input = structured ? node("fieldset", "", "field-group") :
+            node(type === "boolean" || rule.enum ? "select" : multi ? "textarea" : "input", "");
+          input.id = id;
+          if (structured) {
+            input.tabIndex = -1;
+            label.id = id + "-name";
+            input.setAttribute("aria-labelledby", label.id);
+            if (field.group) input.append(buildFields(field.group));
+            else mountList(input, field);
+          } else {
+            label.htmlFor = id;
+            if (rule.enum) {
+              for (const choice of rule.enum) input.add(new Option(choice || "(empty)", choice));
+            } else if (type === "boolean") {
+              input.add(new Option("True", "true"));
+              input.add(new Option("False", "false"));
+            } else if (multi) input.rows = Math.min(5, Math.max(2, type === "array" ? value.length : 3));
+            if (type === "integer" || type === "number") input.inputMode = "decimal";
+            input.autocomplete = "off";
+            input.spellcheck = false;
+            input.value = type === "array" ? value.join("\n") : String(value);
+          }
           if (!required) {
             const enable = node("label", "", "field-enable");
             const tick = node("input", "");
@@ -131,15 +200,87 @@
             tick.oninput = () => { input.disabled = !tick.checked; };
           }
           const hint = node("p", "", "note");
-          hint.id = input.id + "-hint";
+          hint.id = id + "-hint";
           input.setAttribute("aria-describedby", hint.id);
           group.append(top, input, hint);
           fragment.append(group);
-          Object.assign(field, { input, hint, help: fieldHint(type, rule) });
+          const help = field.rows ? fieldHint(type, rule).replace(/^One value per line( · )?/, "") :
+            field.group ? "" : rule.enum ? "Choose one value" : fieldHint(type, rule);
+          Object.assign(field, { input, hint, help });
         }
-        $("fields").replaceChildren(fragment);
-        editor = plan;
-        syncBody(false);
+        return fragment;
+      }
+
+      // Keep other edits intact when adding or removing a row. New items
+      // start from the schema, never by duplicating another item's data.
+      function mountList(container, field) {
+        const { name, rows, rule, depth } = field;
+        const max = Math.min(40, rule.maxItems ?? 40);
+        const add = node("button", "+ Add item", "add-item");
+        add.type = "button";
+        add.setAttribute("aria-label", "Add item to " + name);
+        const count = node("span", "", "item-count");
+        count.setAttribute("aria-live", "polite");
+        const actions = node("div", "", "field-top wide");
+        actions.append(count, add);
+        container.append(actions);
+        const refresh = () => {
+          count.textContent = rows.length + (rows.length === 1 ? " item" : " items");
+          add.disabled = rows.length >= max;
+          rows.forEach((row, i) => {
+            row.caption.textContent = "Item " + (i + 1);
+            row.remove.setAttribute("aria-label", "Remove item " + (i + 1) + " from " + name);
+            row.remove.disabled = rows.length <= (rule.minItems || 0);
+          });
+        };
+        const insert = (row, index) => {
+          const block = node("div", "", "wide list-row");
+          const bar = node("div", "", "field-top");
+          row.caption = node("button", "", "item-title");
+          row.caption.type = "button";
+          row.caption.id = "item-" + fieldNumber++;
+          const contents = node("div", "", "item-fields");
+          contents.id = row.caption.id + "-fields";
+          row.caption.setAttribute("aria-controls", contents.id);
+          const expand = show => {
+            row.caption.setAttribute("aria-expanded", String(show));
+            contents.hidden = !show;
+          };
+          row.caption.onclick = () => expand(contents.hidden);
+          expand(rows.length <= 2 || !index);
+          block.setAttribute("role", "group");
+          block.setAttribute("aria-labelledby", row.caption.id);
+          row.remove = node("button", "Remove", "remove-item");
+          row.remove.type = "button";
+          row.remove.onclick = () => {
+            rows.splice(rows.indexOf(row), 1);
+            block.remove();
+            refresh();
+            syncBody();
+            add.focus();
+          };
+          bar.append(row.caption, row.remove);
+          contents.append(buildFields(row));
+          block.append(bar, contents);
+          container.insertBefore(block, actions);
+          return block;
+        };
+        add.onclick = () => {
+          const item = resolve(rule.items);
+          const left = maxControls - $("fields").querySelectorAll("section").length;
+          const row = objectPlan(item, example(item), depth + 1, { left });
+          if (!row) {
+            feedback("Use JSON to add more items. The form supports up to 64 fields.", true);
+            return;
+          }
+          rows.push(row);
+          const current = insert(row);
+          refresh();
+          syncBody();
+          current.querySelector("input:enabled, select:enabled, textarea:enabled")?.focus();
+        };
+        rows.forEach(insert);
+        refresh();
       }
 
       function readField({ type, input, rule }, validate) {
@@ -168,29 +309,51 @@
 
       function syncBody(write = true, validate = true) {
         if (!editor) return;
-        const out = { ...editor.values };
         let invalid;
-        for (const field of editor.fields) {
-          const { input, name, hint } = field;
-          hint.textContent = input.disabled ? "Omitted from this request" : field.help;
-          input.removeAttribute("aria-invalid");
-          try {
-            if (input.disabled) delete out[name];
-            else out[name] = readField(field, validate);
-          } catch (e) {
-            input.setAttribute("aria-invalid", "true");
-            hint.textContent = e.message;
-            invalid ??= input;
+        function readObject(plan) {
+          const out = { ...plan.values };
+          for (const field of plan.fields) {
+            const { input, name, hint } = field;
+            hint.textContent = input.disabled ? "Omitted from this request" : field.help;
+            input.removeAttribute("aria-invalid");
+            try {
+              if (input.disabled) {
+                delete out[name];
+                for (const el of input.querySelectorAll("[aria-invalid]")) el.removeAttribute("aria-invalid");
+              } else if (field.group) out[name] = readObject(field.group);
+              else if (field.rows) {
+                const n = field.rows.length;
+                if (validate && (n < field.rule.minItems || n > field.rule.maxItems))
+                  throw Error("Check the number of items. " + field.help);
+                out[name] = field.rows.map(readObject);
+              } else out[name] = readField(field, validate);
+            } catch (e) {
+              input.setAttribute("aria-invalid", "true");
+              hint.textContent = e.message;
+              invalid ??= input;
+            }
+          }
+          return out;
+        }
+        const body = readObject(editor);
+        if (write && !invalid) $("body").value = JSON.stringify(body, null, 2);
+        return invalid;
+      }
+
+      // Reveal even an invalid value inside a previously collapsed item.
+      function focusField(input) {
+        for (let node = input.parentElement; node && node !== $("fields"); node = node.parentElement) {
+          if (node.hidden && node.classList.contains("item-fields")) {
+            node.parentElement.querySelector(".item-title").click();
           }
         }
-        if (write && !invalid) $("body").value = JSON.stringify(out, null, 2);
-        return invalid;
+        input.focus();
       }
 
       function checkFields() {
         const invalid = syncBody(false);
         if (!invalid) return true;
-        invalid.focus();
+        focusField(invalid);
         feedback("Correct the marked field first. Reset restores the example.", true);
         return false;
       }
@@ -212,7 +375,7 @@
         if (editor && $("fields").querySelector('[aria-invalid]')) {
           const invalid = syncBody(true, false);
           if (invalid) {
-            invalid.focus();
+            focusField(invalid);
             feedback("Finish the marked value to switch editors, or Reset to use the example.", true);
             return;
           }
