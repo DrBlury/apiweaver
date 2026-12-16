@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 
 // Exercise the embedded pages under a prefix without needing a live
 // application with hundreds of routes, handlers or browser credentials.
@@ -80,7 +81,7 @@ async function exportsAndHistory(page, writes) {
   const content = JSON.stringify({ custom: "body-private", note: "owner's \"dispatch\"\nsecond line" });
   await field("body").fill(content);
   await page.locator("#client-tools summary").click();
-  for (const language of ["curl", "node", "python"]) {
+  for (const language of ["curl", "node", "python", "go"]) {
     await field("client").selectOption(language);
     const copy = async () => {
       await page.evaluate(() => { window.snippet = ""; });
@@ -99,6 +100,22 @@ async function exportsAndHistory(page, writes) {
       assert.ok(example.includes(part), "missing request component in " + language);
     }
     assert.ok(!example.includes("demo-token"));
+    if (language === "go") {
+      // File export follows the same single-use approval and redaction rules.
+      const download = async () => {
+        const pending = page.waitForEvent("download");
+        await field("download-client").click();
+        const file = await pending;
+        assert.equal(file.suggestedFilename(), "request.go");
+        return readFile(await file.path(), "utf8");
+      };
+      assert.equal(await download(), template + "\n");
+      await field("include-values").check();
+      assert.equal(await download(), example + "\n");
+      assert.ok(!(await field("include-values").isChecked()));
+      assert.ok(example.startsWith("package main"));
+      assert.ok(example.includes("http.ErrUseLastResponse") && example.includes(JSON.stringify(content)));
+    }
     if (language === "node") assert.ok(example.includes('redirect: "error"') && example.includes(JSON.stringify(content)));
     if (language === "python") assert.ok(example.includes("http.client.HTTPConnection") && example.includes(JSON.stringify(content)));
     if (language === "curl") assert.ok(example.includes("owner'\\''s"));
@@ -109,6 +126,10 @@ async function exportsAndHistory(page, writes) {
     await page.evaluate(() => { window.snippet = ""; });
     await field("copy").click();
     assert.match(await field("feedback").innerText(), /sensitive/);
+    await field("include-values").check();
+    await field("download-client").click();
+    assert.match(await field("feedback").innerText(), /sensitive/);
+    assert.ok(!(await field("include-values").isChecked()));
     assert.equal(await page.evaluate(() => window.snippet), "");
   }
   await field("include-values").check();

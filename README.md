@@ -38,7 +38,7 @@ The first response is `200` with `{"total_cents":3180}`. In **Fields**, change `
 [![A request and its 3180-cent response in the bundled HTTP explorer](assets/quote-calculator.png)](info/README.md#explore-a-large-contract)
 
 - Press `/` to search by method, path, operation, parameter or topic. Open a result with Enter. Sending the request is a separate action.
-- Open **Copy a client example** and choose curl, Node.js or Python. It uses placeholders by default. **Include request data** copies real parameter values and the body once, so check the contents first. The example reads its bearer credential from the environment.
+- Open **Copy a client example** to copy or save [a caller for your own app](info/README.md#export-a-client-example). Choose Go, curl, Node.js or Python. Templates contain placeholders. Check your fields before choosing **Include request data** for one export. Bearer credentials come from the environment.
 - Reopen a recent operation without repeating a write. The page retains up to twelve route templates, timings and statuses. Reloading clears that history.
 
 The [embedded viewers](info/README.md#decide-how-to-serve-documentation) load the contracts from the running service. Enable both offline options to avoid external viewer assets. The default viewers use third-party assets.

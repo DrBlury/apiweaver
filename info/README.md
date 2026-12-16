@@ -74,11 +74,18 @@ For example, type `orders post` to find order submissions. On a phone you can al
 
 ### Export a client example
 
-Expand **Copy a client example**, choose **curl**, **Node.js** or **Python 3**, then copy the example. Templates replace parameter values and the body with placeholders. URL placeholders appear percent-encoded. Replace them before running the code. A bearer-protected route reads `API_TOKEN` from the environment, or `HATCH_API_TOKEN` in a Hatch service.
+Expand **Copy a client example** and choose a language. Copy the code or save a file for an existing service. Templates replace parameter values and the body with placeholders. URL placeholders appear percent-encoded. Replace them before running the code. A bearer-protected route reads `API_TOKEN` from the environment, or `HATCH_API_TOKEN` in a Hatch service.
 
-To reproduce the exact request, review the form for personal or confidential data, then select **Include request data** immediately before copying. The example will contain the actual path values, query, non-authentication headers, idempotency key and JSON. This permission resets after a copy, an edit or a route change. Recognizable sensitive field names and the entered bearer token are blocked. Only you can assess the meaning of arbitrary custom fields.
+To reproduce the exact request, review the form for personal or confidential data, then select **Include request data** immediately before a copy or download. The example will contain the actual path values, query, non-authentication headers, idempotency key and JSON. This permission resets after each export, edit or route change. Recognizable sensitive field names and the entered bearer token are blocked. Only you can assess the meaning of arbitrary custom fields.
 
-Run curl in a POSIX shell. For Node.js, save the snippet as `request.mjs` and run `node request.mjs` with Node 22 or newer. The Python 3 example uses the standard library. The clients do not follow redirects. Copying sends nothing, but running a write example can change service data.
+| Client | Run the downloaded file | What you need |
+| --- | --- | --- |
+| Go | `go run request.go` | Go standard library |
+| curl | `sh request.sh` | curl in a POSIX shell |
+| Node.js | `node request.mjs` | Node.js 22+ |
+| Python | `python3 request.py` | Python 3 standard library |
+
+Keep the file outside your application until you have reviewed it. Check the URL, headers and body. Exporting sends no request. Running the code calls the selected service and a write can change its data. The clients stop at redirects. Go prints the HTTP status and any `X-Request-ID` on standard error and the response body on standard output. Use the ID in Live flow if your service runs Protoflow with observation enabled.
 
 ### Follow a request
 

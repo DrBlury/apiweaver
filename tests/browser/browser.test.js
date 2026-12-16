@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { userInfo } from "node:os";
+import { userInfo, tmpdir } from "node:os";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import { chromium, firefox, webkit } from "playwright";
 import { catalog } from "./catalog.js";
@@ -17,6 +19,48 @@ function webKitAvailable() {
     return Boolean(execFileSync("/usr/bin/security", ["default-keychain", "-d", "user"], { encoding: "utf8" }).trim());
   } catch {
     return false;
+  }
+}
+
+// Run only the locally served quote fixture in an empty directory. This is
+// the same file a developer can download without a clipboard or any module.
+async function clientFiles(page, run) {
+  const panel = page.locator("#client-tools");
+  await panel.locator("summary").click();
+  const temp = await mkdtemp(join(tmpdir(), "apiweaver-requests-"));
+  try {
+    for (const [language, name, bin, args] of [
+      ["go", "request.go", "go", ["run", "request.go"]],
+      ["node", "request.mjs", process.execPath, ["request.mjs"]],
+      ["python", "request.py", "python3", ["request.py"]],
+      ["curl", "request.sh", "sh", ["request.sh"]]
+    ]) {
+      await page.locator("#client").selectOption(language);
+      await page.locator("#include-values").check();
+      const received = page.waitForEvent("download");
+      await page.locator("#download-client").click();
+      const download = await received;
+      assert.equal(download.suggestedFilename(), name);
+      assert.equal(await page.locator("#include-values").isChecked(), false);
+      const target = join(temp, name);
+      await download.saveAs(target);
+      const source = await readFile(target, "utf8");
+      assert.ok(source.includes(language === "python" ? new URL(origin).host : origin), language + " should call the local quote fixture");
+      assert.ok(!source.includes("API_TOKEN"));
+      assert.ok(!source.includes("<JSON_BODY>"));
+      if (!run) continue;
+      const response = execFileSync(bin, args, {
+        cwd: temp,
+        encoding: "utf8",
+        env: { ...process.env, GOWORK: "off", NO_PROXY: "127.0.0.1" },
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 60000,
+      });
+      assert.match(response, /"total_cents"\s*:\s*3180/);
+    }
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+    await panel.locator("summary").click();
   }
 }
 
@@ -341,6 +385,7 @@ for (const name of (process.env.APIWEAVER_TEST_BROWSER || "chromium").split(",")
         const page = await context.newPage();
         page.setDefaultTimeout(7500);
         await quote(page);
+        await clientFiles(page, name === "chromium" && width > 800 && process.platform !== "win32");
         await guidedRequest(context, origin);
         await receipts(page, width > 800);
         await operationReceipts(page, width > 800);

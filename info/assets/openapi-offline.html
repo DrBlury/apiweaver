@@ -180,15 +180,18 @@
           <div class="exports">
               <select id="client" aria-label="Client language">
                 <option value="curl">curl</option>
+                <option value="go">Go</option>
                 <option value="node">Node.js</option>
                 <option value="python">Python 3</option>
               </select>
               <button type="button" id="copy">Copy curl</button>
+              <button type="button" id="download-client">Save request.sh</button>
             <label><input id="include-values" type="checkbox" aria-describedby="disclosure"> Include request data</label>
           </div>
           <div id="export-options">
-            <p class="note" id="disclosure">Templates use placeholders. Check for private values before including data. <span id="client-token" hidden>Authenticated examples read {{if .Hatch}}$HATCH_API_TOKEN{{else}}$API_TOKEN{{end}}.</span></p>
+            <p class="note" id="disclosure">Templates use placeholders. Include request data for one copy or download only after checking for private values. <span id="client-token" hidden>Authenticated examples read {{if .Hatch}}$HATCH_API_TOKEN{{else}}$API_TOKEN{{end}}.</span></p>
           </div>
+          <p class="note">Review the file before running <code id="run-client"></code> with <span id="client-runtime"></span>. Running it sends a real request.</p>
           <pre id="snippet" tabindex="0" hidden></pre>
           </details>
           <div class="note" role="status" id="feedback" hidden></div>
@@ -663,6 +666,37 @@
           '    print(response.status, response.read().decode("utf-8", errors="replace"))',
           "finally:", "    conn.close()"].join("\n");
       }
+      function golang(url, init, bearer) {
+        const quote = value => JSON.stringify(value).replaceAll("\ufeff", "\\ufeff");
+        const lines = [
+          "package main", "", "import (", '\t"fmt"', '\t"io"', '\t"log"', '\t"net/http"', '\t"os"'
+        ];
+        if (init.body) lines.push('\t"strings"');
+        const body = init.body ? "strings.NewReader(" + quote(init.body) + ")" : "nil";
+        lines.push('\t"time"', ")", "", "func main() {",
+          "\treq, err := http.NewRequest(" + quote(init.method) + ", " + quote(url.href) + ", " + body + ")",
+          "\tif err != nil {", "\t\tlog.Fatal(err)", "\t}");
+        for (const [name, value] of Object.entries(init.headers))
+          lines.push("\treq.Header.Set(" + quote(name) + ", " + quote(value) + ")");
+        if (bearer) lines.push(
+          '\ttoken := os.Getenv("' + tokenName + '")',
+          '\tif token == "" {', '\t\tlog.Fatal("Set ' + tokenName + ' first.")', '\t}',
+          '\treq.Header.Set("Authorization", "Bearer "+token)'
+        );
+        lines.push(
+          "\tclient := &http.Client{",
+          "\t\tTimeout: 35 * time.Second,",
+          "\t\tCheckRedirect: func(*http.Request, []*http.Request) error {",
+          "\t\t\treturn http.ErrUseLastResponse", "\t\t},", "\t}",
+          "\tres, err := client.Do(req)", "\tif err != nil {", "\t\tlog.Fatal(err)", "\t}",
+          "\tdefer res.Body.Close()", "\tfmt.Fprintln(os.Stderr, res.Status)",
+          '\tif id := res.Header.Get("X-Request-ID"); id != "" {',
+          '\t\tfmt.Fprintln(os.Stderr, "X-Request-ID:", id)', "\t}",
+          "\tif _, err := io.Copy(os.Stdout, res.Body); err != nil {",
+          "\t\tlog.Fatal(err)", "\t}", "}"
+        );
+        return lines.join("\n");
+      }
       function command(include) {
         const { url, init } = request(!include);
         const token = $("token").value.trim();
@@ -674,7 +708,7 @@
             return value;
           });
         }
-        const writers = {curl, node: javascript, python};
+        const writers = {curl, go: golang, node: javascript, python};
         const line = writers[$("client").value](url, init, selected.auth === "bearer");
         if (privateValue(line) || (include && params.some(({input}) => privateValue(input.value))))
           throw Error("Keep the bearer token in its own field.");
@@ -694,8 +728,36 @@
         $("include-values").checked = allowOnce;
         feedback("");
       });
-      $("client").onchange = () => {
+      const files = {
+        curl: ["request.sh", "sh request.sh", "a POSIX shell and curl"],
+        go: ["request.go", "go run request.go", "the Go standard library"],
+        node: ["request.mjs", "node request.mjs", "Node.js 22+"],
+        python: ["request.py", "python3 request.py", "Python 3"]
+      };
+      function clientLabel() {
+        const [file, run, tool] = files[$("client").value];
         $("copy").textContent = "Copy " + $("client").selectedOptions[0].text;
+        $("download-client").textContent = "Save " + file;
+        $("run-client").textContent = run;
+        $("client-runtime").textContent = tool;
+      }
+      $("client").onchange = clientLabel;
+      clientLabel();
+      $("download-client").onclick = () => {
+        try {
+          const include = $("include-values").checked;
+          const source = command(include);
+          const link = document.createElement("a");
+          link.download = files[$("client").value][0];
+          link.href = URL.createObjectURL(new Blob([source + "\n"], { type: "text/plain;charset=utf-8" }));
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 15000);
+          feedback(include ? "Request file prepared with your data. Review it before running or sharing." : "Template prepared. Replace the placeholders before running.");
+        } catch (e) {
+          feedback(e.message, true);
+        } finally {
+          resetExport();
+        }
       };
       $("copy").onclick = async () => {
         try {

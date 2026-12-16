@@ -34,7 +34,7 @@ Formatting should print no paths. The race detector requires a supported platfor
 
 ## Test the browser
 
-The optional Node 22+ and Playwright suite launches the real quote service on an ephemeral port. It checks success, a validation problem, matching request IDs, form reset, narrow screens and the absence of external requests. From `tests/browser` run the following commands.
+The optional Node 22+ and Playwright suite launches the real quote service on an ephemeral port. It checks success, a validation problem, matching request IDs, form reset, narrow screens and the absence of external requests. It verifies all four client downloads. On macOS and Linux, install Python 3, curl and a POSIX shell alongside Go and Node. Desktop Chromium runs the four files against the local quote fixture. Keep that execution limited to this controlled example. From `tests/browser` run the following commands.
 
 ```sh
 npm ci --ignore-scripts
