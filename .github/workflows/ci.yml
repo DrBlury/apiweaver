@@ -77,6 +77,10 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: tests/browser/package-lock.json
+      - name: Install runtimes for exported clients
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 curl
       - run: npm ci --ignore-scripts
         working-directory: tests/browser
       - run: npm test
