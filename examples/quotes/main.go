@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -89,7 +90,10 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler) error {
 // another service there, so let the OS choose a free loopback port if busy.
 func listen(preferred string) (net.Listener, error) {
 	ln, err := net.Listen("tcp", preferred)
-	if errors.Is(err, syscall.EADDRINUSE) {
+	// Windows reports the Winsock code. Go's syscall.EADDRINUSE on
+	// Windows is a different, application-defined number.
+	const wsaAddrInUse = syscall.Errno(10048)
+	if errors.Is(err, syscall.EADDRINUSE) || (runtime.GOOS == "windows" && errors.Is(err, wsaAddrInUse)) {
 		return net.Listen("tcp", "127.0.0.1:0")
 	}
 	return ln, err
