@@ -255,6 +255,16 @@ async function operationReceipts(page, slow) {
   assert.match(headers, /X-Request-ID retry/);
   const trace = page.locator("#trace-command");
   assert.equal(await trace.textContent(), "hatch trace original");
+  const jump = page.locator("#open-flow");
+  const dest = process.env.FLOW_URL + "/#stream/original";
+  assert.equal(await jump.getAttribute("href"), dest);
+  assert.ok(await jump.isVisible());
+  const [flow] = await Promise.all([page.context().waitForEvent("page"), jump.click()]);
+  try {
+    await flow.waitForURL(dest);
+    await flow.locator("body").filter({hasText:"Local flow"}).waitFor({timeout:7500});
+    assert.equal(await flow.evaluate(() => window.opener === null), true);
+  } finally { await flow.close(); }
   await page.locator("#copy-trace").click();
   assert.equal(await page.evaluate(() => window.copiedCommand), "hatch trace original");
   assert.equal(reads, 0, "receipt GET requires an explicit click");
@@ -268,12 +278,14 @@ async function operationReceipts(page, slow) {
   }
   await delivery.filter({ hasText: "matches the original request ID" }).waitFor();
   assert.ok(reads > 1, "expected GET retry on a pending 202");
+  assert.equal(await jump.getAttribute("href"), dest);
   assert.equal(await trace.textContent(), "hatch trace original");
   assert.equal(writes.length, 3);
   assert.equal(await page.locator("#topic-link").getAttribute("href"), shop + "/info/asyncapi.html#inventory.commands");
   await back();
   assert.equal(await key.inputValue(), first);
   assert.equal(await trace.textContent(), "", "trace survived a route change");
+  assert.equal(await jump.getAttribute("href"), null);
   mode = "applied";
   await submit(200);
   assert.match(await delivery.innerText(), /Key reused.*applied/);
@@ -322,9 +334,16 @@ async function operationReceipts(page, slow) {
     assert.equal(await follow.isVisible(), false, "unexpected link for " + location);
   }
 
+  for (submissionID of ["region:one", "a".repeat(32)]) {
+    await submit(200);
+    assert.equal(await trace.textContent(), "hatch trace " + submissionID);
+    assert.equal(await jump.getAttribute("href"), null);
+    assert.ok(await jump.isHidden());
+  }
   for (submissionID of ["two words", "a;echo", "--help", "demo-token", "suffix-demo-token", "x".repeat(257)]) {
     await submit(200);
     assert.equal(await trace.isVisible(), false, "unexpected trace for an unsafe identifier");
+    assert.equal(await jump.getAttribute("href"), null);
   }
   const beforeRestore = writes.length;
   const checkRestored = async () => {

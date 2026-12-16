@@ -71,6 +71,13 @@
       #delivery.error { color: var(--warn) }
       #trace { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px }
       #trace .head { align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px }
+      #open-flow {
+        display: inline-flex; align-items: center; gap: 7px; color: var(--accent); background: var(--wash);
+        text-decoration: none; border: 1px solid transparent; border-radius: 8px; padding: 8px 12px;
+        min-height: 36px; font-size: 13px; font-weight: 600;
+      }
+      #open-flow:hover { border-color: currentColor }
+      #flow-help { margin-bottom: 14px; max-width: 46ch }
       #trace code { display: block; color: var(--green); overflow-wrap: anywhere; font-size: 13px; user-select: all }
       #trace p { margin-top: 7px; font-size: 12px }
       #follow { margin-top: 14px; color: var(--accent) }
@@ -220,7 +227,14 @@
           <button id="follow" type="button" hidden>Open record →</button>
           {{if .HatchTrace}}
           <div id="trace" hidden>
-            <div class="head"><strong>Follow in Protoflow</strong><button type="button" id="copy-trace">Copy trace command</button></div>
+            {{if .LiveFlowPort}}
+            <div id="flow-link" hidden>
+              <a id="open-flow" target="_blank" rel="noopener noreferrer" aria-describedby="flow-help"
+                 data-api-port="{{.HatchAPIPort}}" data-port="{{.LiveFlowPort}}">Open Live flow <span aria-hidden="true">↗</span></a>
+              <p class="note" id="flow-help">Opens this request in Protoflow in a new tab. Check the service name and unlock with its read key.</p>
+            </div>
+            {{end}}
+            <div class="head"><strong id="trace-label">Follow in Protoflow</strong><button type="button" id="copy-trace">Copy trace command</button></div>
             <code id="trace-command"></code>
             <p id="trace-result" role="status" class="note"></p>
           </div>
@@ -443,10 +457,29 @@
         const panel = $("trace");
         if (!panel) return;
         panel.hidden = true;
+        const live = $("open-flow");
+        if (live) {
+          $("flow-link").hidden = true;
+          live.removeAttribute("href");
+          $("trace-label").textContent = "Follow in Protoflow";
+        }
         $("copy-trace").onclick = null;
         $("trace-command").textContent = "";
         $("trace-result").textContent = "";
         if (!id || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,255}$/.test(id)) return;
+        // Recheck the page location in case another origin served a cached
+        // copy. Never use a host, path or redirect supplied by an operation.
+        if (live && location.protocol === "http:" &&
+            ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) &&
+            (location.port || "80") === live.dataset.apiPort &&
+            /^[A-Za-z0-9][A-Za-z0-9_.-]{0,30}$/.test(id)) {
+          const target = new URL("/", location.origin);
+          target.port = live.dataset.port;
+          target.hash = "stream/" + id;
+          live.href = target.href;
+          $("flow-link").hidden = false;
+          $("trace-label").textContent = "In your terminal";
+        }
         const line = "hatch trace " + id;
         $("trace-command").textContent = line;
         $("trace-result").textContent = "Run in the service directory to see recent message deliveries.";

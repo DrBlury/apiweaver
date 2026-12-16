@@ -67,6 +67,8 @@ hatch dev
 
 The HTTP explorer should send a valid order and open its receipt. Check the event explorer against the same channels and verify that neither viewer contacts a CDN. Test missing and invalid credentials and a failed preflight as well as a success. The [Hatch browser suite](https://github.com/DrBlury/hatch/tree/main/tests/browser) covers the generated UI on three engines. Keep local `go.work` files, credentials and build products out of commits.
 
+For links from a response to a local Protoflow dashboard, cover an initial submission, replay, matching receipt, error and route change. Verify the destination against the configured loopback ports. Check that the opened page gets no request data, credentials, referrer or opener. The [browser fixture](examples/quotes/browser_test.go) uses a second disposable listener for this check.
+
 ### Exercise the worker boundary
 
 For changes to JSON validation or retries, replace the storefront command above with `hatch init storefront --scenario reconciliation`. From a second terminal in the generated directory, run `hatch exercise --scope review-1`. Follow the first request ID from the receipt to the history page. Stop and restart the service, then use `hatch exercise --check review-1` to verify the result without sending another payment.

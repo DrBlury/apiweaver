@@ -105,6 +105,22 @@ For async submissions with a local `Location` and a declared GET operation, **Op
 
 In a Hatch project with Protoflow operations, combine `info.WithHatchExplorer(name)` with `info.WithHatchTrace()`. Choose **Copy trace command** after an accepted publishing request or a matched receipt. Run the displayed `hatch trace` command inside the service directory. It uses the original submission ID even on a replay. The browser needs no dashboard credentials. The service must propagate that ID to the worker. A process restart or heavy traffic can remove the request from the recent event window.
 
+### Follow the request in your local dashboard
+
+If your service runs a Protoflow dashboard with [request links](https://github.com/DrBlury/protoflow/blob/main/docs/operations.md#open-a-request-from-another-tool), replace `WithHatchTrace` with `WithHatchLiveFlow`. Pass the configured API and dashboard ports after resolving any local overrides.
+
+```go
+info.NewInfoHandler(
+    info.WithHatchExplorer("parcel"),
+    info.WithHatchLiveFlow(apiPort, dashboardPort),
+    info.WithSwaggerProvider(document),
+).Register(mux)
+```
+
+After a successful publish, **Open Live flow** opens a new tab for the original submission. Check the service name before pasting its separate read key into Protoflow. A matched receipt and a verified replay point to that same submission. The explorer never fetches dashboard data and never sends the API bearer to the dashboard.
+
+The link requires a direct HTTP visit to `127.0.0.1`, `localhost` or `[::1]` at the configured API port, and a distinct dashboard port on the same host. Use it when both listeners belong to this local service. A short public ID goes in `/#stream/<id>`. Use 1–31 ASCII letters, digits, dots, underscores or hyphens, beginning with a letter or digit. The link can appear in history. Keep IDs free of secrets. Use the command for remote services, port forwarding or longer IDs.
+
 Choose **Originating event** on the receipt to open the topic the original POST published. Editing the record ID, resetting the form or choosing another route cancels polling and clears the link to the submission.
 
 Hatch adds the following optional extensions. A standard OpenAPI or AsyncAPI document works without them.

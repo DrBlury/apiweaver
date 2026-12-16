@@ -3,6 +3,7 @@ package info
 import (
 	"html/template"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -57,6 +58,8 @@ type InfoHandler struct {
 	asyncapiDataProvider AsyncAPITemplateDataProvider
 	hatchExplorer        bool
 	hatchTrace           bool
+	hatchAPIPort         int
+	hatchDashboardPort   int
 	probeTimeout         time.Duration
 	livenessChecks       []ProbeFunc
 	readinessChecks      []ProbeFunc
@@ -207,18 +210,46 @@ func WithHatchTrace() InfoOption {
 	return func(ih *InfoHandler) { ih.hatchTrace = true }
 }
 
+// WithHatchLiveFlow enables WithHatchTrace and an optional link to a local
+// Protoflow dashboard. Pass the running service's actual listener ports.
+// Only direct HTTP loopback visits to the configured API port get the link.
+// A click transfers a short public correlation ID, never credentials.
+func WithHatchLiveFlow(apiPort, dashboardPort int) InfoOption {
+	return func(ih *InfoHandler) {
+		ih.hatchTrace = true
+		ih.hatchAPIPort, ih.hatchDashboardPort = apiPort, dashboardPort
+	}
+}
+
+func (ih *InfoHandler) liveFlowPort(r *http.Request) int {
+	api, dashboard := ih.hatchAPIPort, ih.hatchDashboardPort
+	if !ih.hatchExplorer || r == nil || r.TLS != nil || api < 1 || api > 65535 ||
+		dashboard < 1 || dashboard > 65535 || api == dashboard {
+		return 0
+	}
+	suffix := ":" + strconv.Itoa(api)
+	for _, host := range []string{"127.0.0.1", "localhost", "[::1]"} {
+		if r.Host == host+suffix || (api == 80 && r.Host == host) {
+			return dashboard
+		}
+	}
+	return 0
+}
+
 func withExplorer(projectName string, hatch bool) InfoOption {
 	return func(ih *InfoHandler) {
 		ih.openapiTemplate = templateOpenAPIOffline
 		ih.hatchExplorer = hatch
-		ih.dataProvider = func(_ *http.Request, baseURL string) any {
+		ih.dataProvider = func(r *http.Request, baseURL string) any {
 			return map[string]any{
-				"BaseURL":     baseURL,
-				"ProjectName": projectName,
-				"Hatch":       hatch,
-				"HatchTrace":  hatch && ih.hatchTrace,
-				"HasAsyncAPI": ih.asyncapiProvider != nil,
-				"License":     hatchLicense,
+				"BaseURL":      baseURL,
+				"LiveFlowPort": ih.liveFlowPort(r),
+				"HatchAPIPort": ih.hatchAPIPort,
+				"ProjectName":  projectName,
+				"Hatch":        hatch,
+				"HatchTrace":   hatch && ih.hatchTrace,
+				"HasAsyncAPI":  ih.asyncapiProvider != nil,
+				"License":      hatchLicense,
 			}
 		}
 	}

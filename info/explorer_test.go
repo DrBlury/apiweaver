@@ -2,6 +2,7 @@ package info
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -59,6 +60,35 @@ func TestHatchTraceOptIn(t *testing.T) {
 				t.Fatalf("unexpected trace option, status %d, want trace control %v", rec.Code, tc.want)
 			}
 		})
+	}
+}
+
+func TestLiveFlowLinkRequiresConfiguredLocalPorts(t *testing.T) {
+	for _, tc := range []struct {
+		api, dashboard int
+		origin         string
+		want           bool
+	}{
+		{8080, 8081, "http://127.0.0.1:8080", true},
+		{8127, 9145, "http://localhost:8127", true},
+		{80, 8081, "http://[::1]", true},
+		{8100, 8081, "http://[::1]:8100", true},
+		{8080, 8081, "https://localhost:8080", false},
+		{8080, 8081, "http://localhost:8082", false},
+		{8080, 8081, "http://localhost.example:8080", false},
+		{8080, 8081, "http://example.test:8080", false},
+		{8080, 8080, "http://localhost:8080", false},
+		{8080, 65536, "http://localhost:8080", false},
+		{8080, 0, "http://localhost:8080", false},
+		{0, 8081, "http://localhost:8080", false},
+	} {
+		h := NewInfoHandler(WithHatchLiveFlow(tc.api, tc.dashboard), WithHatchExplorer("parcel"))
+		rec := httptest.NewRecorder()
+		h.GetOpenAPIHTML(rec, httptest.NewRequest(http.MethodGet, tc.origin+"/info/openapi.html", nil))
+		html := rec.Body.String()
+		if rec.Code != http.StatusOK || strings.Contains(html, `id="open-flow"`) != tc.want || !strings.Contains(html, `id="copy-trace"`) {
+			t.Fatalf("unexpected viewer for %s (%d → %d), want link %v", tc.origin, tc.api, tc.dashboard, tc.want)
+		}
 	}
 }
 
