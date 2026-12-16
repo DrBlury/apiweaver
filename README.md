@@ -21,7 +21,7 @@ cd apiweaver
 go run ./examples/quotes
 ```
 
-Open the [local explorer](http://127.0.0.1:8080/info/openapi.html) and choose **Send request**. Or send the same order from a second terminal.
+Open the explorer URL printed by the server. It uses port 8080 when free. If another program is there, use the printed port in the curl command below too. The **Fields** editor starts with two units at 1590 cents. Choose **Send request** to calculate the total. The same request works from a second terminal.
 
 ```sh
 curl -i http://127.0.0.1:8080/quotes \
@@ -31,14 +31,14 @@ curl -i http://127.0.0.1:8080/quotes \
 
 [![Two units at 1590 cents return 3180. Zero units return an HTTP 400 problem with a trace ID.](assets/brand/workflow.svg)](examples/quotes/main_test.go)
 
-The first response is `200` with `{"total_cents":3180}`. Change `quantity` to `0`. The [validation problem](assets/quote-problem.png) now has status `400` and its `traceId` matches `X-Request-ID`. Use that ID to find the matching log entry. Stop with Ctrl+C.
+The first response is `200` with `{"total_cents":3180}`. In **Fields**, change `quantity` to `0`. The editor flags it before sending. Switch to **JSON** and send that value to test server validation. The [validation problem](assets/quote-problem.png) now has status `400` and its `traceId` matches `X-Request-ID`. Use that ID to find the matching log entry. Stop with Ctrl+C.
 
 ## Explore an API
 
 [![A request and its 3180-cent response in the bundled HTTP explorer](assets/quote-calculator.png)](info/README.md#explore-a-large-contract)
 
 - Press `/` to search by method, path, operation, parameter or topic. Open a result with Enter. Sending the request is a separate action.
-- Copy a curl, Node.js or Python example. It uses placeholders by default. **Include request data** copies real parameter values and the body once, so check the contents first. The example reads its bearer credential from the environment.
+- Open **Copy a client example** and choose curl, Node.js or Python. It uses placeholders by default. **Include request data** copies real parameter values and the body once, so check the contents first. The example reads its bearer credential from the environment.
 - Reopen a recent operation without repeating a write. The page retains up to twelve route templates, timings and statuses. Reloading clears that history.
 
 The [embedded viewers](info/README.md#decide-how-to-serve-documentation) load the contracts from the running service. Enable both offline options to avoid external viewer assets. The default viewers use third-party assets.

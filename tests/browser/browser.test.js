@@ -4,6 +4,7 @@ import { userInfo } from "node:os";
 import { test } from "node:test";
 import { chromium, firefox, webkit } from "playwright";
 import { catalog } from "./catalog.js";
+import { guidedRequest } from "./fields.js";
 
 const origin = process.env.QUOTES_URL;
 assert.match(origin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -29,13 +30,14 @@ async function quote(page) {
     return route.abort();
   });
   await page.goto(origin + "/info/openapi.html");
-  await page.locator("#body").waitFor();
+  await page.locator("#fields").waitFor();
   assert.equal(await page.locator("#project").innerText(), "Quote calculator");
   assert.equal(await page.locator("#topic-link, #events-link, #trace").count(), 0);
   assert.equal(await page.locator("#token").isVisible(), false);
   await page.locator("#send").click();
   await page.locator("#status").filter({ hasText: "200" }).waitFor();
   assert.deepEqual(JSON.parse(await page.locator("#output").innerText()), { total_cents: 3180 });
+  await page.locator("#show-json").click();
   await page.locator("#body").fill('{"quantity":0,"unit_cents":1590}');
   await page.locator("#send").click();
   await page.locator("#status").filter({ hasText: "400" }).waitFor();
@@ -178,6 +180,7 @@ async function operationReceipts(page, slow) {
       writeText: async line => { window.copiedCommand = line; },
     } });
   });
+  await page.locator("#client-tools summary").click();
   await page.locator("#copy").click();
   await page.waitForFunction(() => window.copiedCommand);
   const template = await page.evaluate(() => window.copiedCommand);
@@ -338,6 +341,7 @@ for (const name of (process.env.APIWEAVER_TEST_BROWSER || "chromium").split(",")
         const page = await context.newPage();
         page.setDefaultTimeout(7500);
         await quote(page);
+        await guidedRequest(context, origin);
         await receipts(page, width > 800);
         await operationReceipts(page, width > 800);
         await catalog(context, origin);

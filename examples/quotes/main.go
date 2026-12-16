@@ -85,6 +85,16 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler) error {
 	}
 }
 
+// Prefer the documented address. A developer may already be running
+// another service there, so let the OS choose a free loopback port if busy.
+func listen(preferred string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", preferred)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return net.Listen("tcp", "127.0.0.1:0")
+	}
+	return ln, err
+}
+
 func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -92,7 +102,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("load contract: %w", err)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:8080")
+	ln, err := listen("127.0.0.1:8080")
 	if err != nil {
 		return err
 	}

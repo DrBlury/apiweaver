@@ -44,6 +44,8 @@ APIWEAVER_TEST_BROWSER=chromium,firefox,webkit npm test
 
 Keep the normal login home on macOS. The runner skips WebKit if the home or default user keychain is unavailable. Use isolated browser contexts for each case. Update both the lockfile and the pinned image in [CI](.github/workflows/ci.yml) when changing Playwright.
 
+For a first-use change, test an API you defined yourself as well as a bundled example. The [repair intake case](tests/browser/fields.js) exercises optional fields, exact JSON, two public readiness checks and an explicit write. Ensure navigating, editing and switching editors make no business requests. Check 320 px layouts, keyboard operation and the empty response state.
+
 The browser fixture also serves both explorers under `/shop`. Playwright simulates the command responses and delivery delays. When changing the receipt flow, verify the number of POSTs, key reuse after failures, pending GET retries, replayed submission IDs, business rejections and the return link to the publishing operation. Keep tests independent of real credentials, queues and storage.
 
 When changing the handoff to Protoflow, enable `info.WithHatchTrace()` alongside the Hatch explorer. The copy action must use the **original** submission ID on a replay and on a matched receipt. Check the missing ID case, a different GET request ID, a rejected command and identifiers that would change the meaning of a shell command. A standalone explorer must omit the control. The browser never needs the operator credential.

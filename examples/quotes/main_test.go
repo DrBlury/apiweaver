@@ -13,6 +13,22 @@ import (
 	"github.com/drblury/apiweaver/responder"
 )
 
+func TestQuoteServerKeepsAnOccupiedPortInUse(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	server, err := listen(busy.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	if server.Addr().String() == busy.Addr().String() || !strings.HasPrefix(server.Addr().String(), "127.0.0.1:") {
+		t.Fatalf("unexpected address %s", server.Addr())
+	}
+}
+
 func TestQuoteService(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

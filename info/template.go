@@ -26,6 +26,9 @@ var asyncapiOfflineHTML string
 //go:embed assets/openapi-offline.html
 var openapiOfflineHTML string
 
+//go:embed assets/request-fields.html
+var requestFields string
+
 //go:embed assets/explorer.html
 var explorerComponents string
 
@@ -66,7 +69,7 @@ var (
 		template.New("asyncapi-offline").Parse(asyncapiOfflineHTML + explorerComponents),
 	)
 	templateOpenAPIOffline = template.Must(
-		template.New("openapi-offline").Parse(openapiOfflineHTML + explorerComponents),
+		template.New("openapi-offline").Parse(openapiOfflineHTML + explorerComponents + requestFields),
 	)
 )
 

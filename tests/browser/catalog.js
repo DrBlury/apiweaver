@@ -79,6 +79,7 @@ async function exportsAndHistory(page, writes) {
   await params.nth(2).fill("header-private");
   const content = JSON.stringify({ custom: "body-private", note: "owner's \"dispatch\"\nsecond line" });
   await field("body").fill(content);
+  await page.locator("#client-tools summary").click();
   for (const language of ["curl", "node", "python"]) {
     await field("client").selectOption(language);
     const copy = async () => {

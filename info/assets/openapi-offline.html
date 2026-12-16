@@ -10,6 +10,7 @@
     />
     <title>{{if .ProjectName}}{{.ProjectName}} · {{end}}API explorer</title>
     {{template "explorerStyle"}}
+    {{template "fieldsStyle"}}
     <style>
       .verb {
         font: 650 11px/1.5 var(--mono); letter-spacing: .02em; min-width: 55px; text-align: center;
@@ -128,6 +129,7 @@
           {{template "searchBox" "endpoints"}}
           <select id="kind" aria-label="HTTP method"><option value="">All methods</option></select>
         </div>
+        <button type="button" id="service-toggle" aria-pressed="false" aria-controls="routes picker" hidden></button>
         <nav id="routes" class="results" aria-label="Endpoints"></nav>
         <select id="picker" aria-label="Choose an endpoint"></select>
         <p role="status" id="loader">Loading endpoints…</p>
@@ -147,10 +149,18 @@
           </div>
           <label id="auth" hidden>
             Bearer token
-            <input id="token" type="password" placeholder="{{if .Hatch}}HATCH_API_TOKEN from .env{{else}}API_TOKEN{{end}}" autocomplete="off" spellcheck="false" />
-            <span class="note">Kept in this page. Client examples reference {{if .Hatch}}$HATCH_API_TOKEN{{else}}$API_TOKEN{{end}}.</span>
+            <input id="token" type="password" aria-describedby="token-help" placeholder="Paste just the token" autocomplete="off" spellcheck="false" />
+            <span class="note" id="token-help">{{if .Hatch}}Open <code>.env</code> in your service folder. Paste only the value after <code>HATCH_API_TOKEN=</code>.{{else}}Use the token from your API provider. Leave out the <code>Bearer</code> prefix.{{end}}</span>
           </label>
           <div id="params"></div>
+          <div class="body-line" id="body-line" hidden>
+            <strong>Request data</strong>
+            <div id="body-switch" role="group" aria-label="Request editor">
+              <button type="button" id="show-fields">Fields</button>
+              <button type="button" id="show-json">JSON</button>
+            </div>
+          </div>
+          <div id="fields" hidden></div>
           <label id="bodyLabel">
             JSON body
             <textarea id="body" spellcheck="false" autocapitalize="off"></textarea>
@@ -165,6 +175,8 @@
             <button type="button" id="cancel" hidden>Stop waiting</button>
             <button type="button" id="reset">Reset</button>
           </div>
+          <details id="client-tools">
+            <summary>Copy a client example</summary>
           <div class="exports">
               <select id="client" aria-label="Client language">
                 <option value="curl">curl</option>
@@ -175,9 +187,10 @@
             <label><input id="include-values" type="checkbox" aria-describedby="disclosure"> Include request data</label>
           </div>
           <div id="export-options">
-            <p class="note" id="disclosure">Templates use placeholders. Check your path, query, headers, key and body for private data before including them.</p>
+            <p class="note" id="disclosure">Templates use placeholders. Check for private values before including data. <span id="client-token" hidden>Authenticated examples read {{if .Hatch}}$HATCH_API_TOKEN{{else}}$API_TOKEN{{end}}.</span></p>
           </div>
           <pre id="snippet" tabindex="0" hidden></pre>
+          </details>
           <div class="note" role="status" id="feedback" hidden></div>
         </form>
         <section class="panel" id="response">
@@ -185,7 +198,13 @@
             <h2>Response</h2>
             <span class="status" id="status" role="status"></span>
           </div>
-          <p class="note" id="headers">Send a request to see the response here.</p>
+          <div id="first-send" hidden>
+            <h3>Try this endpoint</h3>
+            <ol id="first-tips"></ol>
+            <button type="button" id="try-public" hidden>Check connection without a token</button>
+            <p class="note" role="status" id="readiness"></p>
+          </div>
+          <p class="note" id="headers"></p>
           <p class="note" id="delivery" role="status" hidden></p>
           <div class="head" id="body-tools" hidden>
             <span class="meta" id="body-size"></span>
@@ -333,13 +352,26 @@
         if (s.type === "integer" || s.type === "number") return s.minimum ?? 1;
         return "example";
       }
+      {{template "fieldsScript"}}
       function badge(op) {
         return node("span", op.method, "verb " + op.method.toLowerCase());
       }
+      const serviceOnly = op => op && ["APIInfo", "Probes"].includes(op.tag);
+      const serviceToggle = $("service-toggle");
+      serviceToggle.onclick = () => {
+        serviceToggle.setAttribute("aria-pressed", String(serviceToggle.getAttribute("aria-pressed") !== "true"));
+        drawList();
+      };
       function drawList() {
         const matches = searchTerms(), method = $("kind").value;
         const groups = new Map(), visible = [];
+        const extra = operations.filter(serviceOnly).length;
+        serviceToggle.hidden = !document.documentElement.hasAttribute("data-hatch") ||
+          !extra || extra === operations.length || !!method || !!$("filter").value.trim() || !!serviceOnly(selected);
+        const fold = !serviceToggle.hidden && serviceToggle.getAttribute("aria-pressed") !== "true";
+        serviceToggle.textContent = (fold ? "Show" : "Hide") + " health & docs (" + extra + ")";
         for (const op of operations) {
+          if (fold && serviceOnly(op)) continue;
           if ((method && method !== op.method) || !matches(op.keywords)) continue;
           if (!groups.has(op.tag)) groups.set(op.tag, []);
           groups.get(op.tag).push(op);
@@ -439,7 +471,8 @@
         resetPreview();
         resetExport();
         $("status").textContent = "";
-        $("headers").textContent = "Send a request to see the response here.";
+        $("headers").textContent = "";
+        firstSteps(selected);
         drawTopic();
       }
       function checkReceiptID() {
@@ -513,10 +546,13 @@
           return { param, input };
         });
         $("empty").hidden = !!op.body || params.length !== 0;
-        $("bodyLabel").hidden = !op.body;
+        $("token").removeAttribute("aria-invalid");
         $("auth").hidden = op.auth !== "bearer";
+        $("client-token").hidden = op.auth !== "bearer";
         $("body").value = op.body ? JSON.stringify(op.sample ?? example(op.body), null, 2) : "";
-        $("body").rows = Math.min(14, Math.max(4, $("body").value.split("\n").length));
+        const fields = op.body && fieldPlan(op.body, $("body").value);
+        $("body-line").hidden = !fields;
+        bodyMode(fields);
         paintJSON($("schema"), JSON.stringify(
           { request: op.body ? resolve(op.body) : undefined, responses: op.responses },
           null,
@@ -578,6 +614,7 @@
         const init = { method: selected.method, headers, redirect: "error", mode: "same-origin", credentials: "omit" };
         if (selected.body) {
           if (["GET", "HEAD"].includes(init.method)) throw Error("This method cannot send a body.");
+          if (!placeholders && !checkFields()) throw Error("Correct the marked field first. Reset restores the example.");
           const raw = $("body").value.trim();
           if (!placeholders) {
             try { JSON.parse(raw); }
@@ -681,6 +718,7 @@
           feedback(e.message, true);
         }
       };
+      $("token").oninput = () => $("token").removeAttribute("aria-invalid");
       $("reset").onclick = () => select(selected);
       $("picker").onchange = () => openOperation(operations.find(op => op.id === $("picker").value));
       window.addEventListener("pagehide", () => {
@@ -691,6 +729,8 @@
         // from a first visit without storing any key in the page cache.
         for (const op of operations) if (op.key !== undefined) op.key = "";
         $("body").value = "";
+        $("fields").replaceChildren();
+        editor = undefined;
         for (const {input} of params) input.value = "";
       });
       window.addEventListener("pageshow", event => {
@@ -917,7 +957,8 @@
           if (selected.auth === "bearer") {
             if (!token || !/^[A-Za-z0-9._~+\/-]+=*$/.test(token)) {
               $("token").focus();
-              throw Error("Enter a valid " + tokenName + " bearer token.");
+              $("token").setAttribute("aria-invalid", "true");
+              throw Error("Paste just the " + tokenName + " value, without quotes or a Bearer prefix.");
             }
             init.headers.Authorization = "Bearer " + token;
           }
@@ -929,6 +970,7 @@
           setBusy(true);
           $("follow").hidden = true;
           $("status").className = "status";
+          $("first-send").hidden = true;
           $("status").textContent = "Sending…";
           resetPreview();
           resetExport();
@@ -956,6 +998,10 @@
             if (response.headers.has(key)) lines.push(key + " " + redact(response.headers.get(key)));
           $("headers").replaceChildren(...lines.map(text => node("span", text)));
           if (!lines.length && !body.raw) $("headers").textContent = "No content";
+          if (response.status === 401 && selected.auth === "bearer") {
+            $("token").setAttribute("aria-invalid", "true");
+            feedback("This service did not accept the token. Check its current " + tokenName + " value before trying again.", true);
+          }
           const saved = present(body, redact, reads);
           const replayed = response.headers.get("Idempotency-Replayed")?.toLowerCase() === "true";
           deliveryStatus(following, response, saved, replayed);

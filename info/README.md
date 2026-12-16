@@ -2,7 +2,7 @@
 
 [APIWeaver](../README.md) · [Readiness checks](../probe/README.md) · [Executable examples](example_test.go)
 
-Start with `go run ./examples/quotes` from the repository root. Open [the request explorer](http://127.0.0.1:8080/info/openapi.html) and send the sample quote. Change `quantity` to `0` and use the response’s `X-Request-ID` to find the corresponding problem. The [example server](../examples/quotes/main.go) loads and validates the contract once at startup.
+Start with `go run ./examples/quotes` from the repository root. Open the explorer URL printed in your terminal and send the sample quote. Switch to **JSON** and change `quantity` to `0`. Send it again and use the response’s `X-Request-ID` to find the corresponding problem. The [example server](../examples/quotes/main.go) loads and validates the contract once at startup.
 
 ## Mount the routes
 
@@ -54,6 +54,16 @@ Keep credentials and configuration out of metadata. The helper adds no authentic
 
 When both documents are enabled, **Events** and **HTTP API** link the offline viewers. The event viewer shows AsyncAPI 3 send and receive operations, AsyncAPI 2 publish and subscribe operations, message schemas, required fields and examples. A Hatch message with `x-hatch-operation-id` links directly to the corresponding HTTP operation. Inspecting an event never sends it to a broker.
 
+## Make the first request
+
+1. Open a route. The explorer fills in example data from the OpenAPI contract. Read the selected method and path before sending. A POST, PUT, PATCH or DELETE can change real data.
+2. **Fields** shows up to ten simple properties, with controls for booleans, numbers, strings and lists of strings. Turn **Include** off to omit an optional field. A value of `false` or `0` still counts as a supplied value. The form checks basic lengths and bounds. Server validation still applies.
+3. Switch to **JSON** for deliberate negative tests, nested objects or exact numeric text. The viewer stays in JSON mode when the form would lose information, such as a repeated property name or an unsafe integer. **Reset** returns to the operation’s example. It does not undo a write.
+4. For a bearer route in a local Hatch service, open the project’s `.env`. Paste the value of `HATCH_API_TOKEN` into **Bearer token**, without the variable name, quotation marks or `Bearer` prefix. The API key and the dashboard keys serve different roles. For another service, obtain the bearer token from the API owner.
+5. Where the contract lists a public, parameter-free `GET /readyz`, **Check connection without a token** checks readiness on an authenticated form without replacing your draft or submitting it. A ready server can still refuse a request. **Send request** sends the selected operation.
+
+In a Hatch explorer, application endpoints appear first. Choose **Show health & docs** to see the rest. A search or HTTP method filter also includes those routes.
+
 ## Explore a large contract
 
 Press `/` outside a text field or use `Ctrl+K` or `⌘K` to search. Enter several words in any order. The HTTP explorer matches the method, path, tags, operation ID, summary, description, parameter names and published topic. The event explorer matches channels, messages, handlers and linked HTTP operation IDs. Narrow results by HTTP method or event action. Use the arrow keys to move through results, Enter to open one and Escape to clear both filters. Selecting a result never submits a request.
@@ -64,7 +74,7 @@ For example, type `orders post` to find order submissions. On a phone you can al
 
 ### Export a client example
 
-Choose **curl**, **Node.js** or **Python 3**, then copy the example. Templates replace parameter values and the body with placeholders. URL placeholders appear percent-encoded. Replace them before running the code. A bearer-protected route reads `API_TOKEN` from the environment, or `HATCH_API_TOKEN` in a Hatch service.
+Expand **Copy a client example**, choose **curl**, **Node.js** or **Python 3**, then copy the example. Templates replace parameter values and the body with placeholders. URL placeholders appear percent-encoded. Replace them before running the code. A bearer-protected route reads `API_TOKEN` from the environment, or `HATCH_API_TOKEN` in a Hatch service.
 
 To reproduce the exact request, review the form for personal or confidential data, then select **Include request data** immediately before copying. The example will contain the actual path values, query, non-authentication headers, idempotency key and JSON. This permission resets after a copy, an edit or a route change. Recognizable sensitive field names and the entered bearer token are blocked. Only you can assess the meaning of arbitrary custom fields.
 
