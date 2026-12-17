@@ -388,6 +388,64 @@ async function operationReceipts(page, slow) {
   assert.deepEqual(errors, []);
 }
 
+async function explorerThemes(context, engine) {
+  const page = await context.newPage();
+  const unexpected = [];
+  page.on("pageerror", error => unexpected.push(error.message));
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin && route.request().method() === "GET") return route.continue();
+    unexpected.push(url.origin);
+    return route.abort();
+  });
+  await page.addInitScript(() => {
+    for (const storage of ["localStorage", "sessionStorage"])
+      Object.defineProperty(window, storage, { get: () => { throw new Error("Storage is blocked"); } });
+  });
+
+  async function check(path, heading) {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto(origin + path);
+    await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+    const theme = page.getByRole("combobox", { name: "Theme", exact: true });
+    const color = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
+    assert.equal(await theme.inputValue(), "system");
+    const dark = await color();
+    await page.emulateMedia({ colorScheme: "light" });
+    const light = await color();
+    assert.notEqual(light, dark, "system mode did not follow the browser's color scheme");
+    await page.emulateMedia({ colorScheme: "dark" });
+    assert.equal(await color(), dark);
+    await theme.selectOption("light");
+    assert.equal(await color(), light);
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+    await page.emulateMedia({ colorScheme: "light" });
+    await theme.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "appearance", "theme picker must be reachable by keyboard");
+    if (engine === "chromium") {
+      await page.keyboard.press("d");
+      assert.equal(await theme.inputValue(), "dark", "native theme picker did not respond to the keyboard");
+    } else await theme.selectOption("dark");
+    assert.equal(await color(), dark);
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+    await theme.selectOption("system");
+    assert.equal(await color(), light);
+    assert.equal(await page.locator("html").getAttribute("data-theme"), null);
+    await theme.selectOption("dark");
+    await page.reload();
+    assert.equal(await theme.inputValue(), "system", "theme must not be stored");
+    assert.equal(await color(), light);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width, "theme control caused horizontal overflow");
+  }
+
+  await check("/info/openapi.html", "API explorer");
+  await check("/shop/info/asyncapi.html", "Event explorer");
+  assert.deepEqual(unexpected, []);
+  await page.close();
+}
+
 for (const name of (process.env.APIWEAVER_TEST_BROWSER || "chromium").split(",")) {
   test(name, async t => {
     if (name === "webkit" && !webKitAvailable()) {
@@ -402,6 +460,11 @@ for (const name of (process.env.APIWEAVER_TEST_BROWSER || "chromium").split(",")
     const browser = await engines[name].launch(options);
     t.after(() => browser.close());
     for (const [width, height, colorScheme] of [[1200, 900, "light"], [320, 740, "dark"]]) {
+      await t.test(width + "px explorer themes", async t => {
+        const context = await browser.newContext({ viewport: { width, height }, colorScheme });
+        t.after(() => context.close());
+        await explorerThemes(context, name);
+      });
       await t.test(width + "px " + colorScheme, async t => {
         const context = await browser.newContext({ viewport: { width, height }, colorScheme });
         t.after(() => context.close());

@@ -26,6 +26,7 @@ func TestOfflineOpenAPI(t *testing.T) {
 			body := rec.Body.String()
 			for _, want := range []string{
 				tc.brand, tc.variable, `data-base="/dispatch"`, `id="token"`, `type="password"`, `id="copy"`, `id="follow"`,
+				`id="appearance"`, `value="system"`, `value="light"`, `value="dark"`,
 				"X-Request-ID", "MIT License", "Copyright (c) 2025 Protoflow CLI Contributors", "same-origin", `redirect: "error"`,
 			} {
 				if !strings.Contains(body, want) {
