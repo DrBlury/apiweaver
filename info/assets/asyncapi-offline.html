@@ -62,6 +62,7 @@
       {{template "brand" .}}
       <span class="project" id="title">Event reference</span>
       <div class="links">
+        {{template "explorerThemeControl"}}
         {{if .HasOpenAPI}}<a id="http-link" href="./openapi.html">HTTP API</a>{{end}}
         <a id="open-spec" href="./asyncapi.json">AsyncAPI JSON ↗</a>
       </div>

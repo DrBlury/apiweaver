@@ -124,12 +124,12 @@ func TestOfflineAsyncAPI(t *testing.T) {
 		t.Fatalf("unexpected page response %d %s", rec.Code, rec.Body)
 	}
 	body := rec.Body.String()
-	for _, snippet := range []string{`data-base="/dispatch"`, `id="filter"`, `id="channels"`, `id="messages"`, "/info/asyncapi.json", "same-origin"} {
+	for _, snippet := range []string{`data-base="/dispatch"`, `id="filter"`, `id="channels"`, `id="messages"`, `id="appearance"`, `value="system"`, `value="light"`, `value="dark"`, "/info/asyncapi.json", "same-origin"} {
 		if !strings.Contains(body, snippet) {
 			t.Errorf("missing %q", snippet)
 		}
 	}
-	for _, unsafe := range []string{"https://", "http://", "innerHTML", `<script src=`} {
+	for _, unsafe := range []string{"https://", "http://", "localStorage", "sessionStorage", "innerHTML", `<script src=`} {
 		if strings.Contains(body, unsafe) {
 			t.Errorf("unexpected %q", unsafe)
 		}

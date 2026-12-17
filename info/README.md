@@ -54,6 +54,8 @@ Keep credentials and configuration out of metadata. The helper adds no authentic
 
 With both providers and offline viewers enabled, **Events** and **HTTP API** link the two documents. The event viewer shows AsyncAPI 3 send and receive operations, AsyncAPI 2 publish and subscribe operations, message schemas, required fields and examples. A Hatch message with `x-hatch-operation-id` links directly to the corresponding HTTP operation. Inspecting an event never sends it to a broker.
 
+Use **Theme** in either offline viewer to switch between **System**, **Light**, and **Dark**. The choice applies to the current page; a reload follows the system again. The viewers do not store the theme or request inputs in the browser.
+
 ## Make the first request
 
 1. Open a route. The explorer suggests body values from the OpenAPI contract and can prefill example path parameters except for DELETE. Supply required header and query values yourself. Read the selected method and path before sending. A POST, PUT, PATCH or DELETE can change real data.

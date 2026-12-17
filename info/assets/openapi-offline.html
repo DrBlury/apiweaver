@@ -128,6 +128,7 @@
         <span class="project" id="project">{{.ProjectName}}</span>
         <span class="chip" id="version"></span>
         <div class="links">
+          {{template "explorerThemeControl"}}
           {{if .HasAsyncAPI}}<a href="asyncapi.html" id="events-link">Events</a>{{end}}
           <a href="openapi.json" id="json-link">OpenAPI JSON ↗</a>
         </div>
