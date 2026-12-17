@@ -2,6 +2,8 @@
 
 Start by running `go run ./examples/quotes`. The example uses the same public APIs as an application, so it is a useful place to reproduce an integration issue. The [walkthrough](README.md#run-the-example) includes the exact HTTP request and expected total.
 
+Compare the [v1 features and limits](docs/FEATURES.md) with the [planned additions and tests](ROADMAP.md) before picking a change. For client-visible changes, compile an existing caller against the previous tag and the proposed version. Keep v1 package paths, exported signatures and documented defaults compatible.
+
 ## Local checks
 
 Use Go 1.25.4 or later. Run `task check` with [Task](https://taskfile.dev/) or use the underlying checks directly.
@@ -11,11 +13,13 @@ gofmt -l .
 go mod tidy -diff
 go mod verify
 go vet ./...
-go test -race -count=1 -cover ./...
+go test -race -count=1 -timeout=5m -cover ./...
 go build -mod=readonly ./...
 ```
 
-Formatting should print no paths. The race detector requires a supported platform and C toolchain. The Linux CI jobs exercise Go 1.25.4, 1.26 and 1.27 with race detection. macOS and Windows run the portable suite. Run `task lint` for the pinned linter. This task uses Go 1.26.12 to match the CI lint job, even if your regular builds use another toolchain. Select an installed 1.26 patch with `task lint LINT_TOOLCHAIN=go1.26.12`. The task reuses golangci-lint v2.11.3 built with Go 1.26 when available and builds that version in the Go cache otherwise. The installer retries transient download errors up to twice on the same runner. Checksum mismatches and lint findings still fail the job.
+Formatting should print no paths. The race detector requires a supported platform and C toolchain. The Linux CI jobs exercise Go 1.25.4, 1.26 and 1.27 with race detection. macOS and Windows run the portable suite.
+
+Run `task lint` for golangci-lint v2.11.3. The task defaults to Go 1.26.12. Override `LINT_TOOLCHAIN` to select a different 1.26 patch. It reuses a matching linter built with Go 1.26 or runs the pinned version through `go run`. The [CI installer](.github/actions/run-golangci-lint/action.yml) uses the workflow’s Go 1.26.x toolchain and retries selected transient download failures up to twice. Checksum mismatches and lint findings fail the job.
 
 ## Where to make a change
 
@@ -52,7 +56,7 @@ When changing the handoff to Protoflow, enable `info.WithHatchTrace()` alongside
 
 ## Check the generated service
 
-A local Go workspace lets you exercise an unpublished APIWeaver change without committing a filesystem reference. Use an up-to-date Hatch CLI and a checkout of this repository.
+A local Go workspace lets you exercise an unpublished APIWeaver change without committing a filesystem reference. Start at the root of this checkout with Go 1.26 or newer and the [Hatch CLI](https://github.com/DrBlury/hatch).
 
 ```sh
 apiweaver_dir="$(pwd)"
@@ -61,17 +65,26 @@ cd "$work"
 hatch init storefront --template orders --auth bearer
 cd storefront
 go work init . "$apiweaver_dir"
+go list -m -f '{{.Dir}}' github.com/drblury/apiweaver
 go test ./...
-hatch dev
+hatch setup --auto-ports
+hatch dev --plain --watch=false
 ```
 
-The HTTP explorer should send a valid order and open its receipt. Check the event explorer against the same channels and verify that neither viewer contacts a CDN. Test missing and invalid credentials and a failed preflight as well as a success. The [Hatch browser suite](https://github.com/DrBlury/hatch/tree/main/tests/browser) covers the generated UI on three engines. Keep local `go.work` files, credentials and build products out of commits.
+Check that `go list` prints the path to your checkout. In a second terminal in the generated `storefront` directory, submit an order and wait for its receipt.
 
-For links from a response to a local Protoflow dashboard, cover an initial submission, replay, matching receipt, error and route change. Verify the destination against the configured loopback ports. Check that the opened page gets no request data, credentials, referrer or opener. The [browser fixture](examples/quotes/browser_test.go) uses a second disposable listener for this check.
+```sh
+hatch request POST /orders --wait -i \
+  --data '{"sku":"clay","quantity":3,"unit_price_cents":1299}'
+```
+
+Expect a total of 3897 cents. Verify that a direct POST with missing or invalid credentials returns 401. Repeat the valid submission in the HTTP explorer with a fresh order. Open its receipt, then inspect the event channels. Check that neither viewer contacts a CDN. See the [Hatch browser suite](https://github.com/DrBlury/hatch/tree/main/tests/browser) for the generated UI and [TestCORSBeforeAuthAndValidation](router/service_test.go) for allowed and denied preflights. Keep local `go.work` files, credentials and build products out of commits.
+
+For links from a response to a local Protoflow dashboard, cover an initial submission, replay, matching receipt, error and route change. Verify the destination against the configured loopback ports. Check that the link carries only the public submission ID in its fragment. Verify that the opened page gets no request body, credentials, referrer or opener. The [browser fixture](examples/quotes/browser_test.go) uses a second disposable listener for this check.
 
 ### Exercise the worker boundary
 
-For changes to JSON validation or retries, replace the storefront command above with `hatch init storefront --scenario reconciliation`. From a second terminal in the generated directory, run `hatch exercise --scope review-1`. Follow the first request ID from the receipt to the history page. Stop and restart the service, then use `hatch exercise --check review-1` to verify the result without sending another payment.
+For changes to JSON validation or retries, repeat the setup in a new temporary directory. Replace the orders command with `hatch init storefront --scenario reconciliation`. While the service runs, use `hatch exercise --scope review-1` in a second terminal in the generated directory. Stop and restart the service in the same directory. Run `hatch exercise --check review-1` to verify the saved result without sending another payment. This checks local recovery after a clean restart. Test abrupt worker loss separately on the target transport.
 
 For request editor changes, use [the shipping test](tests/browser/nested.js) to exercise a second contract. Check an omitted property, an explicit false, adding and removing a row, a collapsed validation error and a switch to raw JSON. Assert the exact server payload and write count. A failed conversion must preserve the editor text byte for byte.
 

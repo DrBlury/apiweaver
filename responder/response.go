@@ -7,7 +7,8 @@ import (
 )
 
 // HandleAPIError renders a structured JSON response for the supplied HTTP
-// status and logs the payload using the configured logger.
+// status. The logger receives the public detail, trace ID, status and logMsg.
+// Keep sensitive information out of logMsg.
 func (r *Responder) HandleAPIError(w http.ResponseWriter, req *http.Request, status int, err error, logMsg ...string) {
 	if err == nil {
 		return

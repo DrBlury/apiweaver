@@ -26,7 +26,8 @@ func Encode(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
-// Decode reads the first JSON value from a reader.
+// Decode reads the first JSON value from a reader. A new [json.Decoder]
+// may read past that value. Reuse a decoder for a sequence of values.
 func Decode(r io.Reader, v any) error {
 	dec := json.NewDecoder(r)
 	return dec.Decode(v)

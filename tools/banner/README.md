@@ -34,7 +34,7 @@ npm run verify
 | `apiweaver.gif` | 960 × 384, 160 frames, 50 ms each |
 | `apiweaver.glb` | Animated glTF 2.0 mesh with vertex colours and a metallic material |
 
-Copy the GIF to `../../assets/banner.gif` after checking the cycle. Export a high-quality JPEG of the poster as `../../assets/banner.jpg` for reduced motion. In Blender, choose **File → Import → glTF 2.0**, select the GLB and switch to Material Preview. The GLB uses the viewer’s reflections and lighting. The rendered banner includes the studio floor, softboxes, bloom and wordmark.
+Copy the GIF to `../../assets/banner.gif` after checking the cycle. Use `../../assets/banner.jpg` for a still poster. The [project README](../../README.md) selects the [static SVG banner](../../assets/brand/banner.svg) for readers who prefer reduced motion. In Blender, choose **File → Import → glTF 2.0**, select the GLB and switch to Material Preview. The GLB uses the viewer’s reflections and lighting. The rendered banner includes the studio floor, softboxes, bloom and wordmark.
 
 ## How the render works
 

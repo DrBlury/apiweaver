@@ -10,5 +10,6 @@
 //   - jsonutil exposes a small encoding/json adapter.
 //
 // The runnable examples/quotes service uses only the public packages. Start it
-// with go run ./examples/quotes and open http://127.0.0.1:8080/info/openapi.html.
+// with go run ./examples/quotes and open the explorer URL printed by the server.
+// It listens on 127.0.0.1, choosing a free port if port 8080 is busy.
 package apiweaver

@@ -37,8 +37,9 @@ func ExampleNew_customOptions() {
 		}),
 		router.WithTrailingMiddlewares(func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				// Trailing middleware runs inside the defaults, before the handler writes.
+				w.Header().Set("X-Chain", "trailing")
 				next.ServeHTTP(w, r)
-				w.Header().Set("X-Chain", "completed")
 			})
 		}),
 	)
@@ -48,15 +49,17 @@ func ExampleNew_customOptions() {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 
-	fmt.Println(rec.Header().Get("Access-Control-Allow-Origin"))
-	fmt.Println(rec.Header().Get("X-Stage"))
-	fmt.Println(rec.Header().Get("X-Chain"))
+	resp := rec.Result()
+	defer resp.Body.Close()
+	fmt.Println(resp.Header.Get("Access-Control-Allow-Origin"))
+	fmt.Println(resp.Header.Get("X-Stage"))
+	fmt.Println(resp.Header.Get("X-Chain"))
 	fmt.Println(strings.TrimSpace(rec.Body.String()))
 
 	// Output:
 	// https://example.com
 	// prepend
-	// completed
+	// trailing
 	// hello
 }
 

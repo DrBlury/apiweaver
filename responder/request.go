@@ -29,8 +29,9 @@ func WithStrictJSON() ResponderOption {
 	return func(r *Responder) { r.strictJSON = true }
 }
 
-// ReadRequestBody parses one JSON value and reports a 400, 413 or 415 problem
-// on failure. Only use the destination if this method returns true.
+// ReadRequestBody parses one JSON value. By default invalid requests return
+// 400, 413 or 415 and an invalid decode destination returns 500. Only use the
+// destination if this method returns true.
 func (r *Responder) ReadRequestBody(w http.ResponseWriter, req *http.Request, v any) bool {
 	if err := r.decodeRequestBody(w, req, v); err != nil {
 		r.HandleErrors(w, req, err)

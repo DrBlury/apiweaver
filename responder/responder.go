@@ -67,8 +67,8 @@ func NewResponder(opts ...ResponderOption) *Responder {
 	return r
 }
 
-// WithLogger injects a custom slog logger for error reporting and payload
-// logging.
+// WithLogger sets the logger for public error details, the trace ID, status
+// and any messages provided by the caller.
 func WithLogger(logger *slog.Logger) ResponderOption {
 	return func(r *Responder) {
 		if logger != nil {
